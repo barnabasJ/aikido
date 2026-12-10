@@ -164,7 +164,7 @@ defmodule Aikido.AI.Proxy.StreamRoutingTest do
     aikido: instance
   } do
     {url, socket, _listener} = fixture([{429, rejection()}, {200, body(:openai)}], "1", true)
-    config = %{targets: [target(:a, "openai:gpt-4o-mini", url)], policy: %{timeout_ms: 5_000}}
+    config = %{targets: [target(:a, "openai:gpt-4o-mini", url)], policy: %{timeout_ms: 20_000}}
     assert {:ok, stream} = Proxy.stream_text(config, "hello", instance: instance)
     assert_receive {:stream_wire, 0, server, first}, 5_000
     assert first =~ "Bearer synthetic-a-before"

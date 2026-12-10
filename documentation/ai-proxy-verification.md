@@ -139,6 +139,20 @@ dispatch counts, credentials, lifecycle and restore behavior. Mutation checks
 require named law failures for wrong order, replenished budgets, forbidden replay
 and post-commitment fallback; missing tooling does not count as detection.
 
+## Cold-start fixture correction
+
+Compatibility CI on OAuth revision 173511e4 found the short streaming retry test
+could exhaust its 5,000ms whole-request budget before its intended one-second
+retry. A fresh single-scheduler BEAM reproduced failure after the first rejection;
+the unchanged assertions pass in 5.6 seconds with a 20,000ms fixture budget.
+Only that test's total budget changes. The Retry-After value, production five-second
+wait/fallback threshold, equal-original-deadline assertions and independent strict
+expiry/cancellation tests are unchanged. Full coverage with the failing CI seed
+677895 passes all 1,576 tests. Production source, rendered guides and SDK bytes
+remain identical to 173511e4; its quality/docs/demo receipts therefore apply, and
+final remote CI repeats all required gates. The 173511e4 required proof/mutation
+workflow also completed successfully (run 48673536761).
+
 ## Commands and results
 
 Release-baseline environment:
@@ -155,7 +169,7 @@ export ERL_FLAGS='+S 4:4'
 | --- | --- |
 | OAuth focused `mix test test/aikido/ai/proxy/buffered_test.exs --max-cases 1` | 13 passed, including actual buffered/streaming selected-account headers. Before the correction, the new native-key regression failed with `:invalid_authentication`. |
 | Release `python3 scripts/verify_proxy_proof_mutations.py` | All four unsafe mutations detected by their named laws for the identical Routing/Failure/Lean core; original hashes match released 158bd4c4. |
-| Release `LYNX_CACHE=0 mix test --cover --max-cases 1` | 14 law groups (34 named laws), 3 properties, 1,576 tests; zero failures, no exclusions; 88.4% coverage. |
+| Release `LYNX_CACHE=0 mix test --cover --max-cases 1 --seed 677895` | 14 law groups (34 named laws), 3 properties, 1,576 tests; zero failures, no exclusions; 88.4% coverage. |
 | Release `MIX_ENV=dev mix quality` | Passed: format, compilation, Credo, Argus zero findings; Dialyzer zero errors, zero skips. |
 | Release `MIX_ENV=dev mix docs --no-open --warnings-as-errors` | Passed. |
 | Demo release `mix format --check-formatted` and `mix test --max-cases 1` | Formatting passed; 182 tests, zero failures. |
@@ -175,6 +189,7 @@ tests pass, including formatting old checkpointed errors without the newly added
 cause field. No production timeout behavior was relaxed. No Lean warnings were
 emitted. SDK tests use recorded/synthetic providers, not live billable calls.
 
+Cold-budget evidence: `/tmp/aikido-proxy-stream-wait-cold-budget-{red,green,coverage}.log`.
 Current correction logs: `/tmp/aikido-proxy-oauth-account-{red,modes,coverage,quality,docs,demo}.log`.
 Unchanged-core mutation/general postlude receipts: `/tmp/aikido-proxy-stream-event-{mutations,postlude}.log`
 and `/tmp/reqllm-stream-event-{full,quality,docs}.log`.
