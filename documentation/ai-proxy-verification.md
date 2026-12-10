@@ -1,22 +1,31 @@
 # Aikido proxy implementation and verification
 
-Date: 2026-12-10.
+Date: 2026-12-11.
 
 ## Delivery status
 
-**Local supplier release gates passed.** The proxy supports immediately returned
+**Local supplier release gates passed, including explicit OAuth account selection.**
+The Makewright contract review proved that native `chatgpt_account_id` was rejected
+by the original proxy allowlist. A synthetic regression reproduced
+`:invalid_authentication`; corrected buffered/streaming socket tests now observe
+the actual selected-account and bearer headers using an opaque synthetic token.
+The SDK pin is unchanged.
+
+The proxy supports immediately returned
 native streams with safe same-handle retry/fallback for explicitly rejected
 capacity before response activity. Prior provider activity, ambiguous acceptance
 and committed output prevent replay. Final response assembly uses the successful
 native provider/model/context. No buffered substitute or status observer is used.
 
-All results below are refreshed against the exact published SDK pin and final
-source bytes, including uncached actual-production proofs, four named mutation
-detections, full tests/coverage, quality, docs and demo. The source manifest
+The full tests/coverage and uncached production laws, quality, docs and demo were
+rerun for this correction. Mutation evidence applies to the unchanged production
+Routing/Failure bytes and all 25 unchanged Lean postludes, checked against the
+released 158bd4c4 baseline; required remote CI independently repeats the mutation
+workflow. SDK receipts apply to the unchanged exact dependency pin. The manifest
 excludes only itself to avoid a self-reference. GitHub publication identity and
-remote CI status are separate handoff receipts; local gates do not establish
-Makewright package adoption or a deployed usage-window journey. Makewright owns
-its active recovery, application integration and production verification.
+remote CI status are separate handoff receipts. Supplier gates do not establish
+Makewright adoption or a deployed usage-window journey; the application owner
+retains its recovery, integration and production verification gates.
 
 ## Source and dependencies
 
@@ -144,10 +153,9 @@ export ERL_FLAGS='+S 4:4'
 
 | Check | Result |
 | --- | --- |
-| Development final stream-focused socket/agent/classification run | 1 law group and 33 tests passed; all 34 checks passed. |
-| Release `python3 scripts/verify_proxy_proof_mutations.py` | All four unsafe mutations detected by their named laws; restored source hashes rechecked. |
-| Release `LYNX_CACHE=0 mix test --cover --max-cases 1` | 14 law groups (34 named laws), 3 properties, 1,574 tests; zero failures, no exclusions; 88.4% coverage. |
-| Release final `LYNX_CACHE=0 mix test test/aikido/ai/proxy/laws/transition_test.exs --max-cases 1` | Passed: transition law group, general theorem/postludes and inhabited-state test. |
+| OAuth focused `mix test test/aikido/ai/proxy/buffered_test.exs --max-cases 1` | 13 passed, including actual buffered/streaming selected-account headers. Before the correction, the new native-key regression failed with `:invalid_authentication`. |
+| Release `python3 scripts/verify_proxy_proof_mutations.py` | All four unsafe mutations detected by their named laws for the identical Routing/Failure/Lean core; original hashes match released 158bd4c4. |
+| Release `LYNX_CACHE=0 mix test --cover --max-cases 1` | 14 law groups (34 named laws), 3 properties, 1,576 tests; zero failures, no exclusions; 88.4% coverage. |
 | Release `MIX_ENV=dev mix quality` | Passed: format, compilation, Credo, Argus zero findings; Dialyzer zero errors, zero skips. |
 | Release `MIX_ENV=dev mix docs --no-open --warnings-as-errors` | Passed. |
 | Demo release `mix format --check-formatted` and `mix test --max-cases 1` | Formatting passed; 182 tests, zero failures. |
@@ -167,7 +175,8 @@ tests pass, including formatting old checkpointed errors without the newly added
 cause field. No production timeout behavior was relaxed. No Lean warnings were
 emitted. SDK tests use recorded/synthetic providers, not live billable calls.
 
-Current logs: `/tmp/aikido-proxy-stream-event-{focused,mutations,coverage,quality,docs,demo,postlude}.log`
+Current correction logs: `/tmp/aikido-proxy-oauth-account-{red,modes,coverage,quality,docs,demo}.log`.
+Unchanged-core mutation/general postlude receipts: `/tmp/aikido-proxy-stream-event-{mutations,postlude}.log`
 and `/tmp/reqllm-stream-event-{full,quality,docs}.log`.
 
 Mutation receipts: `tmp/proxy-proof-mutations/results.json` and per-mutation logs.

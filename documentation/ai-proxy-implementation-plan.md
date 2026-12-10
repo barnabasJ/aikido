@@ -597,11 +597,20 @@ inputs to fresh attempt workers. All target selection, reservations, cooldowns,
 commitment and terminal transitions remain in `Routing` and RequestAgent actions.
 No restored descriptor resumes these transient processes or their external calls.
 
+## Native OAuth integration correction
+
+The scoped Makewright contract review exposed an exact native-option mismatch:
+ReqLLM and Makewright use `chatgpt_account_id`, while the initial proxy allowlist
+accepted `account_id`. Preserve the native key without an alias or SDK fork
+change. Buffered and streaming local socket regressions use an opaque synthetic
+token and observe the actual selected account header. This correction leaves the
+production routing/classification core and its Lean postludes unchanged.
+
 ## Supplier verification status
 
 Local implementation and supplier release verification are complete: 34 named
 production laws in 14 groups, initialized finite-sequence accounting/defined-result
-proofs, all four named mutation detections, three property groups, 1,574 full-suite
+proofs, all four named mutation detections, three property groups, 1,576 full-suite
 tests at 88.4% coverage, development quality with zero Argus/Dialyzer findings,
 docs warnings-as-errors and 182 demo tests pass on Elixir 1.19.5/OTP 28.5.0.4.
 These refreshed checks include the pre-activity streaming refinement and replace

@@ -5,6 +5,8 @@ defmodule Aikido.AI.Proxy.CredentialResolver do
   Called once per reservation inside the supervised attempt worker. Implementations
   own authorization, refresh serialization and storage. Returned keyword options
   are transient and must never be returned through the request signal pipeline.
+  Use native authentication keys: `:api_key` or `:access_token`, `:auth_mode`,
+  and optional `:chatgpt_account_id` for explicit OAuth account selection.
   Optional native `:req_http_options` diagnostic plugins and `:on_finch_request`
   callbacks may accompany authentication. They stay transient and compose with
   caller hooks; transport policy remains owned by the proxy. This lets applications

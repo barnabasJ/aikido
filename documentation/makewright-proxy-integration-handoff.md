@@ -27,7 +27,9 @@ reminder already exists.
    fallback. Set `Config.name` to the logical alias and `Config.id` to its revision.
 3. Implement `Aikido.AI.Proxy.CredentialResolver.resolve/3` in Makewright. The
    arguments are a reference map, current native scope and keyword controls with
-   the original `:deadline_at`. Authorize that scope and resolve/refresh through
+   the original `:deadline_at`. Native authentication keys are `api_key` or
+   `access_token`, `auth_mode`, and optional `chatgpt_account_id`; preserve the
+   explicit OAuth account selection. Authorize that scope and resolve/refresh through
    Makewright's existing encrypted credential service. Return transient native
    authentication options or the original error. Keep resolver modules and
    reference identifiers in configuration; keep tokens and callbacks out of it.
@@ -80,8 +82,9 @@ source was historical and is not integration authority. Current source evidence
 and public signatures are recorded in the shared packet:
 `/mnt/storage/sandbox/logseq-mcp/tmp/thin-proxy-integration-context-20261210/CURRENT-HANDOFF.md`
 and the superseding user decisions in `CURRENT-DECISIONS.md` beside it. The
-frozen recovery producer is not an integration checkout. Recovery remains first;
-no Makewright implementation lane has been admitted yet.
+frozen recovery producer is not an integration checkout. The application owner
+controls current recovery priority and admits the actual implementation lane;
+a supplier receipt does not allocate a checkout or authorize a runtime change.
 
 Use direct `Proxy.Client`. Remove Makewright's historical LLM semaphore/lock and
 outer execution/retry wrapper during integration. The per-attempt resolver must

@@ -14,11 +14,23 @@ defmodule Aikido.AI.Proxy.BufferedTest do
     end
   end
 
+  defmodule OAuthResolver do
+    @behaviour Aikido.AI.Proxy.CredentialResolver
+    def resolve(_, _, _) do
+      {:ok,
+       [
+         auth_mode: :oauth,
+         access_token: "synthetic-opaque-oauth-token",
+         chatgpt_account_id: "synthetic-chatgpt-account"
+       ]}
+    end
+  end
+
   defmodule RemovedResolver do
     def no_longer_resolves, do: :removed
   end
 
-  defp fixture(status, body) do
+  defp fixture(status, body, content_type \\ "application/json") do
     {:ok, listener} = :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true])
     {:ok, port} = :inet.port(listener)
     observer = self()
@@ -32,7 +44,7 @@ defmodule Aikido.AI.Proxy.BufferedTest do
         reset = if status == 429, do: "retry-after: 30\r\n", else: ""
 
         response =
-          "HTTP/1.1 #{status} response\r\n#{reset}content-type: application/json\r\ncontent-length: #{byte_size(body)}\r\nconnection: close\r\n\r\n#{body}"
+          "HTTP/1.1 #{status} response\r\n#{reset}content-type: #{content_type}\r\ncontent-length: #{byte_size(body)}\r\nconnection: close\r\n\r\n#{body}"
 
         :ok = :gen_tcp.send(socket, response)
         :gen_tcp.close(socket)
@@ -42,12 +54,12 @@ defmodule Aikido.AI.Proxy.BufferedTest do
     {"http://127.0.0.1:#{port}/v1", port, task}
   end
 
-  defp success_body do
+  defp success_body(model \\ "gpt-4o-mini") do
     Jason.encode!(%{
       id: "synthetic-response",
       object: "chat.completion",
       created: 1,
-      model: "gpt-4o-mini",
+      model: model,
       status: "completed",
       output: [
         %{
@@ -70,6 +82,62 @@ defmodule Aikido.AI.Proxy.BufferedTest do
       options: [base_url: url],
       credentials: %{resolver: Resolver, reference: %{id: to_string(id)}}
     }
+
+  defp oauth_configuration(url) do
+    %{
+      targets: [
+        %{
+          id: :oauth,
+          model: "openai_codex:gpt-5.3-codex-spark",
+          options: [base_url: url],
+          credentials: %{resolver: OAuthResolver, reference: %{id: "synthetic-oauth-reference"}}
+        }
+      ],
+      policy: %{timeout_ms: 20_000}
+    }
+  end
+
+  test "native OAuth account selection reaches the actual provider request", %{aikido: instance} do
+    {url, port, task} = fixture(200, success_body("gpt-5.3-codex-spark"))
+
+    config = oauth_configuration(url)
+
+    assert {:ok, %ReqLLM.Response{}} = Proxy.generate_text(config, "hello", instance: instance)
+    assert_receive {:dispatch, ^port, request}
+    assert String.downcase(request) =~ "chatgpt-account-id: synthetic-chatgpt-account"
+    assert request =~ "Bearer synthetic-opaque-oauth-token"
+    assert Task.await(task) == :ok
+  end
+
+  test "native OAuth account selection reaches a streaming provider request", %{aikido: instance} do
+    events = [
+      %{
+        type: "response.output_text.delta",
+        delta: "hello",
+        item_id: "m",
+        output_index: 0,
+        content_index: 0
+      },
+      %{type: "response.completed", response: Jason.decode!(success_body("gpt-5.3-codex-spark"))}
+    ]
+
+    body = Enum.map_join(events, "", &("data: " <> Jason.encode!(&1) <> "\n\n"))
+    {url, port, task} = fixture(200, body, "text/event-stream")
+
+    assert {:ok, stream} =
+             Proxy.stream_text(oauth_configuration(url), "hello", instance: instance)
+
+    try do
+      assert {:ok, %ReqLLM.Response{} = response} = ReqLLM.StreamResponse.to_response(stream)
+      assert ReqLLM.Response.text(response) == "hello"
+      assert_receive {:dispatch, ^port, request}
+      assert String.downcase(request) =~ "chatgpt-account-id: synthetic-chatgpt-account"
+      assert request =~ "Bearer synthetic-opaque-oauth-token"
+      assert Task.await(task) == :ok
+    after
+      ReqLLM.StreamResponse.close(stream)
+    end
+  end
 
   test "native response, scoped resolution and exactly one local socket dispatch", %{
     aikido: instance

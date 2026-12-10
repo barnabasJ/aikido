@@ -190,10 +190,11 @@ defmodule Aikido.AI.Proxy.Attempt do
   defp validate_authentication(options) do
     if Keyword.keyword?(options) do
       {authentication, diagnostics} =
-        Keyword.split(options, [:api_key, :access_token, :auth_mode, :account_id])
+        Keyword.split(options, [:api_key, :access_token, :auth_mode, :chatgpt_account_id])
 
       with true <-
-             Keyword.keys(authentication) -- [:api_key, :access_token, :auth_mode, :account_id] ==
+             Keyword.keys(authentication) --
+               [:api_key, :access_token, :auth_mode, :chatgpt_account_id] ==
                [],
            :ok <- Aikido.AI.Proxy.RequestOptions.diagnostics(diagnostics),
            {:ok, authentication} <- select_authentication_mode(authentication) do

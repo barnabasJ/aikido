@@ -85,7 +85,7 @@ time are checked again before invoking the provider. Authentication failures sto
 the proxy does not refresh and replay every authentication error.
 
 Resolver results are transient native ReqLLM authentication options (`api_key`,
-or `access_token` with optional `auth_mode` and `account_id`). A resolver may also
+or `access_token` with optional `auth_mode` and `chatgpt_account_id`). A resolver may also
 return native Req `req_http_options: [plugins: [...]]` and streaming
 `on_finch_request` diagnostics. These callbacks are transient worker input, never
 configuration, signal payloads or checkpoints. They compose with native caller

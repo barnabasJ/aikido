@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preserve the native `chatgpt_account_id` option during proxy credential
+  resolution for buffered and streaming OAuth provider calls.
+
 - Preserve native diagnostic causes and application telemetry payload settings.
   Remove hardcoded inspector field-name redaction and hidden error inspection.
   Native model-preparation failures retain their original causes through persistence.
