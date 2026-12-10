@@ -115,16 +115,16 @@ remains nested in the task's metadata for correlation. Delivery into an active
 or waiting run retains that run's existing deadline.
 
 Failed-task message text uses recognized recovery descriptions or an authored
-`AshAi.ToToolError` implementation. Unknown failures produce fixed guidance
-rather than raw term inspection. The task ledger and notification metadata still
+`AshAi.ToToolError` implementation. Unknown failures retain native exception messages or inspected reasons
+alongside recovery guidance. The task ledger and notification metadata still
 retain original results; this text projection does not sanitize the whole
 envelope.
 
 Generated public topology commands await their correlated lifecycle operation.
 Native typed failures retain their class, runtime-loss failures use
 `Aikido.Agent.Errors.RuntimeUnavailable`, and unknown operation failures use
-`Aikido.Team.Errors.OperationFailed`. Their private `reason` fields preserve
-causes; public displays and tool projections omit those fields. Existing
+`Aikido.Team.Errors.OperationFailed`. Their `reason` fields preserve
+causes, including diagnostic displays and tool projections. Applications own redaction. Existing
 topology validation and timeout messages remain unchanged. Inspect the roster
 before retrying: a failure or timeout does not establish whether a requested
 member started or stopped.

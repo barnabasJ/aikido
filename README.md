@@ -210,11 +210,22 @@ enter another action. Middleware may stage an agent for I/O; runtime bookkeeping
 belongs to runtime callbacks. Use Ash types for data contracts and Spark for DSL
 and configuration validation.
 
+## Native model routing
+
+Use `Aikido.AI.Proxy.Client` with a typed proxy configuration in the existing
+model slot for one target or ordered safe fallback. Credentials resolve per
+attempt under current scope. Short rate-limit waits retain the current model;
+waits above the configurable five-second threshold prefer an eligible fallback.
+One budget and deadline bound the request. Native responses retain producing-model
+metadata for saved transcripts. See the [proxy guide](guides/ai-proxy.md) and the
+synthetic demo at `/examples/proxy`.
+
 ## Guides and examples
 
 - [Ash domains, agents, slices, and teams](guides/ash-integration.md)
 - [Team topology and lifecycle](guides/teams.md)
 - [Runtime patterns and durability](guides/runtime-patterns.md)
+- [Native model proxy and safe fallback](guides/ai-proxy.md)
 - [Partitions and multi-tenancy](guides/multi-tenancy.md)
 - [Runnable Phoenix/LiveView examples](examples/agent_app/README.md)
 - [AI tools and orchestration examples](examples/agent_app/AI.md)

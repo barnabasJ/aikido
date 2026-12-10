@@ -1,11 +1,11 @@
 defmodule Aikido.Inspector.History do
   @moduledoc """
-  Bounded, redacted signal/state history for read-only agent inspection.
+  Bounded, schema-projected signal/state history for read-only agent inspection.
 
   Project live state with `project_agent_state/2` and execution events with
   `project_event/2` inside an observer selector. These functions apply native
-  resource sensitivity metadata, redact exact known credential and runtime keys, and
-  bound retained values. Native Ash action spans are captured through telemetry.
+  resource sensitivity metadata and bound retained values. Field names alone
+  do not impose redaction. Native Ash action spans are captured through telemetry.
 
   `record/6` appends a transition to a history from `new/0`. Its snapshot contains
   `:id` and `:inspected_state`; `path` is a list of display names. Supply the
@@ -13,8 +13,6 @@ defmodule Aikido.Inspector.History do
   100 transitions; applications own its lifetime and selected-event state.
   """
   @limit 100
-  @private ~w(api_key apikey authorization password secret access_token refresh_token execution_credential actor tenant context __meta__ __metadata__ tracer_context prepared_tools tool_context run_scope tools_resume action_input changeset query private_vars)
-  @private_names MapSet.new(@private)
 
   def project_state(state) do
     state
@@ -156,7 +154,7 @@ defmodule Aikido.Inspector.History do
     |> limit_map_entries()
     |> Map.new(fn {key, value} ->
       name = key_name(key)
-      {name, if(private?(name), do: "[redacted]", else: sanitize(value, depth + 1))}
+      {name, sanitize(value, depth + 1)}
     end)
   end
 
@@ -167,7 +165,7 @@ defmodule Aikido.Inspector.History do
 
   defp sanitize({key, value}, depth) do
     name = key_name(key)
-    [name, if(private?(name), do: "[redacted]", else: sanitize(value, depth + 1))]
+    [name, sanitize(value, depth + 1)]
   end
 
   defp sanitize(value, depth) when is_tuple(value),
@@ -188,6 +186,4 @@ defmodule Aikido.Inspector.History do
 
   defp key_name(key) when is_binary(key) or is_atom(key), do: to_string(key)
   defp key_name(key), do: inspect(key, limit: 5)
-
-  defp private?(name), do: MapSet.member?(@private_names, String.downcase(name))
 end

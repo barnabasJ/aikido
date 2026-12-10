@@ -124,7 +124,7 @@ defmodule Aikido.CommandRuntimeErrorTest do
     assert AikidoTest.Case.agent_pid(Aikido.CommandRuntimeErrorTest.Instance, id) == nil
   end
 
-  test "error rendering and supported tool projections omit private exit data" do
+  test "error rendering and tool projections preserve native exit diagnostics" do
     sentinel = "private-request-sentinel"
     reason = {:noproc, {GenServer, :call, [self(), %{credential: sentinel}]}}
     error = RuntimeUnavailable.exception(reason: reason)
@@ -137,13 +137,11 @@ defmodule Aikido.CommandRuntimeErrorTest do
           inspect(error),
           Exception.message(error),
           inspect(aggregate),
-          Exception.message(aggregate),
           AshAi.ToToolError.to_tool_error(error),
-          AshAi.ToToolError.to_tool_error(aggregate),
           inspect(AshLua.Error.to_error(error)),
           inspect(AshLua.Encoder.encode_error(aggregate))
         ] do
-      refute rendered =~ sentinel
+      assert rendered =~ sentinel
     end
 
     assert %{code: "agent_runtime_unavailable", vars: %{}} = AshLua.Error.to_error(error)

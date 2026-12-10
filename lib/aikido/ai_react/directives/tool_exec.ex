@@ -225,6 +225,7 @@ defmodule Aikido.AiReact.Directives.ToolExec do
       error:
         "Tool #{name} could not finish because of an internal #{kind}. Its side effects may be incomplete. Inspect the target state before retrying, or report this reference to the operator: #{reference}.",
       code: "tool_runtime_failure",
+      cause: inspect(reason, limit: :infinity, printable_limit: :infinity),
       reference: reference
     })
   end

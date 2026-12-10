@@ -27,7 +27,7 @@ defmodule Aikido.ModelPreparationTest.Prepare do
 end
 
 defmodule Aikido.ModelPreparationTest.InvalidResult do
-  @moduledoc "Native action returning a credential-bearing malformed result to exercise the safe failure boundary."
+  @moduledoc "Native action returning a malformed result to exercise diagnostic preservation."
   use Ash.Resource.Actions.Implementation
 
   @impl true
@@ -38,7 +38,7 @@ defmodule Aikido.ModelPreparationTest.InvalidResult do
 end
 
 defmodule Aikido.ModelPreparationTest.Denied do
-  @moduledoc "Native policy denial retaining no preparation input in the AI failure."
+  @moduledoc "Native policy denial with an application diagnostic description."
   use Ash.Policy.SimpleCheck
 
   @impl true

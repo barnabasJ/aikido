@@ -95,15 +95,15 @@ defmodule Aikido.ParentFailureTextContractTest do
   @tag fixture:
          {Aikido.ParentFailureTextContractTest.Fixture.Instance,
           Aikido.ParentFailureTextContractTest.Fixture.Domain}
-  test "unknown tuple worker failures omit raw details from the actual parent request", ctx do
+  test "unknown tuple worker failures retain raw details in the actual parent request", ctx do
     assert_runtime_retires(ctx, fn ->
       sentinel = "SYNTHETIC-R1-ONLY"
       reason = {:synthetic_failure, %{credential: sentinel}}
       {state, text} = deliver_worker_failure(ctx, reason)
       assert state.team.tasks["failed-job"].result == reason
       assert state.ai.run_metadata.task.result == reason
-      refute text =~ sentinel
-      assert text =~ "failed without a public error description"
+      assert text =~ sentinel
+      assert text =~ "The worker failed:"
     end)
   end
 
@@ -111,15 +111,15 @@ defmodule Aikido.ParentFailureTextContractTest do
   @tag fixture:
          {Aikido.ParentFailureTextContractTest.Fixture.Instance,
           Aikido.ParentFailureTextContractTest.Fixture.Domain}
-  test "unknown map worker failures omit raw details from the actual parent request", ctx do
+  test "unknown map worker failures retain raw details in the actual parent request", ctx do
     assert_runtime_retires(ctx, fn ->
       sentinel = "SYNTHETIC-R1-ONLY"
       reason = %{credential: sentinel, nested: %{body: sentinel}}
       {state, text} = deliver_worker_failure(ctx, reason)
       assert state.team.tasks["failed-job"].result == reason
       assert state.ai.run_metadata.task.result == reason
-      refute text =~ sentinel
-      assert text =~ "failed without a public error description"
+      assert text =~ sentinel
+      assert text =~ "The worker failed:"
     end)
   end
 
@@ -127,15 +127,15 @@ defmodule Aikido.ParentFailureTextContractTest do
   @tag fixture:
          {Aikido.ParentFailureTextContractTest.Fixture.Instance,
           Aikido.ParentFailureTextContractTest.Fixture.Domain}
-  test "unknown binary worker failures omit raw details from the actual parent request", ctx do
+  test "unknown binary worker failures retain raw details in the actual parent request", ctx do
     assert_runtime_retires(ctx, fn ->
       sentinel = "SYNTHETIC-R1-ONLY"
       reason = sentinel
       {state, text} = deliver_worker_failure(ctx, reason)
       assert state.team.tasks["failed-job"].result == reason
       assert state.ai.run_metadata.task.result == reason
-      refute text =~ sentinel
-      assert text =~ "failed without a public error description"
+      assert text =~ sentinel
+      assert text =~ "The worker failed:"
     end)
   end
 

@@ -40,13 +40,13 @@ defmodule Aikido.Team.MemberStop do
   @doc "Whether a declared ownership ancestor is absent from the adopted membership snapshot."
   def missing_owner_ancestor?(%{topology: %{nodes: nodes}, members: members}, name)
       when is_map(nodes) and is_map(members) do
-    missing_owner_ancestor?(nodes, members, name, MapSet.new(), false)
+    missing_owner_ancestor?(nodes, members, name, %{}, false)
   end
 
   def missing_owner_ancestor?(_state, _name), do: false
 
   defp missing_owner_ancestor?(nodes, members, name, visited, missing?) do
-    if MapSet.member?(visited, name) do
+    if Map.has_key?(visited, name) do
       false
     else
       case Map.fetch(nodes, name) do
@@ -58,7 +58,7 @@ defmodule Aikido.Team.MemberStop do
             nodes,
             members,
             owner,
-            MapSet.put(visited, name),
+            Map.put(visited, name, true),
             missing? or not Map.has_key?(members, owner)
           )
 

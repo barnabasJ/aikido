@@ -114,19 +114,18 @@ defmodule Aikido.AiReact.RunState do
     if is_nil(model) do
       {:error, :no_model}
     else
-      {:ok,
-       %{
-         model: model,
-         tools: data[:tools] || Map.get(state, :tools) || [],
-         system_prompt: data[:system_prompt] || Map.get(state, :system_prompt),
-         max_iterations: data[:max_iterations] || Map.get(state, :max_iterations) || 10,
-         llm_opts: Keyword.merge(Map.get(state, :llm_opts) || [], data[:llm_opts] || []),
-         client: data[:client] || Map.get(state, :client) || ReqLLM.Generation,
-         hooks: data[:hooks] || Map.get(state, :hooks) || [],
-         options: data[:options] || Map.get(state, :options) || %Aikido.AiReact.Options{},
-         tool_options: data[:tool_options] || Map.get(state, :tool_options, otp_app: :aikido),
-         tool_context: Map.merge(Map.get(state, :tool_context) || %{}, data[:tool_context] || %{})
-       }}
+      Aikido.AI.Proxy.AgentConfiguration.validate(%{
+        model: model,
+        tools: data[:tools] || Map.get(state, :tools) || [],
+        system_prompt: data[:system_prompt] || Map.get(state, :system_prompt),
+        max_iterations: data[:max_iterations] || Map.get(state, :max_iterations) || 10,
+        llm_opts: Keyword.merge(Map.get(state, :llm_opts) || [], data[:llm_opts] || []),
+        client: data[:client] || Map.get(state, :client) || ReqLLM.Generation,
+        hooks: data[:hooks] || Map.get(state, :hooks) || [],
+        options: data[:options] || Map.get(state, :options) || %Aikido.AiReact.Options{},
+        tool_options: data[:tool_options] || Map.get(state, :tool_options, otp_app: :aikido),
+        tool_context: Map.merge(Map.get(state, :tool_context) || %{}, data[:tool_context] || %{})
+      })
     end
   end
 

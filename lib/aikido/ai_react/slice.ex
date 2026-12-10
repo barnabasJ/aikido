@@ -115,7 +115,7 @@ defmodule Aikido.AiReact.Slice do
       end
 
       attribute :handoff_response, :map do
-        description "Bounded classification of the last handoff response, without its text or tool arguments."
+        description "Classification of the last handoff response alongside its native error cause."
         public? true
 
         constraints fields: [
@@ -124,6 +124,7 @@ defmodule Aikido.AiReact.Slice do
                       text_bytes: [type: :integer, constraints: [min: 0]],
                       tool_call_count: [type: :integer, constraints: [min: 0]],
                       model: [type: :string, constraints: [max_length: 256]],
+                      cause: [type: :term],
                       error: [
                         type: :map,
                         constraints: [
@@ -300,7 +301,7 @@ defmodule Aikido.AiReact.Slice do
         default nil
       end
 
-      attribute :model, :term do
+      attribute :model, Aikido.AI.Model do
         description "Model used by the current run or as the default for the next request."
         public? true
         allow_nil? true
@@ -406,7 +407,7 @@ defmodule Aikido.AiReact.Slice do
         default []
       end
 
-      attribute :model, :term do
+      attribute :model, Aikido.AI.Model do
         description "Default model inherited by agents mounting this slice."
         public? true
         allow_nil? true

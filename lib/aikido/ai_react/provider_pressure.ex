@@ -13,6 +13,12 @@ defmodule Aikido.AiReact.ProviderPressure do
   @doc "Retain or invalidate the prior provider count before a real model request."
   @spec prepare_request(state :: map(), request :: LLMCall.t()) :: map()
   def prepare_request(state, %LLMCall{} = request) do
+    if Aikido.AI.Model.proxy?(request.model),
+      do: Map.merge(state, %{last_input_tokens: nil, last_input_shape: nil}),
+      else: retain_matching_shape(state, request)
+  end
+
+  defp retain_matching_shape(state, request) do
     shape = request_shape(request)
 
     if Map.get(state, :last_input_shape) == shape do

@@ -158,10 +158,6 @@ defmodule Aikido.ModelRetryTest.Client do
             {:chunks, chunks} ->
               {chunks, state}
 
-            {:response_status, status} ->
-              ReqLLM.ResponseStatus.notify(options[:on_response_status], status)
-              {[], state}
-
             :finish ->
               {:halt, state}
           end
@@ -609,7 +605,7 @@ defmodule Aikido.ModelRetryTest do
   end
 
   @tag native_http: true
-  test "native buffered HTTP status is adopted and survives restore without the observer", ctx do
+  test "native buffered completion survives restore without a status callback", ctx do
     deadline = Manual.system_ms(ctx.clock) + 10_000
 
     {:ok, _} =
@@ -620,7 +616,8 @@ defmodule Aikido.ModelRetryTest do
 
     state = await_state(ctx.owner, &(&1.ai.status == :completed && terminal?(&1.ai)))
     assert state.ai.result == "observed native response"
-    assert [%{status: 200, absolute_deadline_at: ^deadline}] = state.ai.model_attempts
+    assert [%{absolute_deadline_at: ^deadline} = attempt] = state.ai.model_attempts
+    refute Map.has_key?(attempt, :status)
     refute Keyword.has_key?(state.ai.llm_opts, :on_response_status)
     refute get_in(state.ai.llm_opts, [:req_http_options, :plugins])
     pool = Aikido.durable_supervisor_name(ctx.aikido)
@@ -633,7 +630,7 @@ defmodule Aikido.ModelRetryTest do
     refute get_in(persisted.llm_opts, [:req_http_options, :plugins])
   end
 
-  test "stream response status is coalesced without refreshing semantic progress", ctx do
+  test "an opened stream needs no status callback and cannot refresh semantic progress", ctx do
     deadline = Manual.system_ms(ctx.clock) + 100
 
     {:ok, _} =
@@ -642,18 +639,15 @@ defmodule Aikido.ModelRetryTest do
       )
 
     assert_receive {:stream_open, worker, options}, 5_000
-    assert is_function(options[:on_response_status], 1)
+    refute Keyword.has_key?(options, :on_response_status)
     assert_receive {:wire_wait, ^worker}, 5_000
     await_attempt(ctx.owner, &Map.get(&1, :opened, false))
-    :ok = Manual.advance(ctx.clock, 30)
-    send(worker, {:response_status, 206})
-    assert_receive {:wire_wait, ^worker}, 5_000
     :ok = Manual.advance(ctx.clock, 40)
     state = await_state(ctx.owner, &(&1.ai.status == :failed && terminal?(&1.ai)))
-    assert [%{status: 206, timeout_phase: :stream_idle} = attempt] = state.ai.model_attempts
+    assert [%{timeout_phase: :stream_idle} = attempt] = state.ai.model_attempts
+    refute Map.has_key?(attempt, :status)
     refute Map.has_key?(attempt, :first_progress_at)
     assert attempt.wire_chunks == 0
-    refute Keyword.has_key?(state.ai.llm_opts, :on_response_status)
   end
 
   defp burst_chunks(0), do: []

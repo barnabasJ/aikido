@@ -76,3 +76,11 @@ Sole exception: middleware may stage `ctx.agent` for I/O purposes. The state/eff
   Thread.Append or application storage before handoff replaces it. No automatic
   Thread/UI projection is implied. Three complete successful cycles warn; the
   configured terminal repeat limit stays independent.
+
+## Native Model Proxy
+- Use `client: Aikido.AI.Proxy.Client` with a typed `Aikido.AI.Proxy.Config` in the existing model slot. Agent configuration retains credential resolver modules and non-secret references only.
+- Resolve authentication per selected native provider call under current native scope. The host owns credential storage, OAuth refresh coordination and authorization; never put tokens or anonymous resolvers in configuration, signals, descriptors or snapshots.
+- The proxy owns the target-call reservation budget and original cutoff. Do not configure independent outer or transport retries. Safe proxy fallback stops for authentication, invalid requests, uncertain acceptance and committed output. Native WebSocket transport negotiation stays within one provider call and its original deadline.
+- Prefer the current target for rate-limit waits up to the configurable five-second threshold; longer waits prefer eligible ordered fallback. Retries consume the same request budget and deadline. Do not add a semaphore or cross-request coordination. Proxy models bypass legacy whole-model preparation and resolve credentials per attempt.
+- Preserve native ReqLLM responses and streams, close streams after use, and keep tool execution in the existing ReAct pipeline. A returned stream handle can retry explicitly rejected capacity before any provider response activity; ambiguous acceptance and committed output forbid replay. Shared quota services and an HTTP proxy adapter are outside the core.
+- Install the pinned Lean toolchain and run the production Lynx laws in `test/aikido/ai/proxy/laws`; ordinary test success does not replace required proof verification.

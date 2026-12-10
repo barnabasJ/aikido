@@ -2,6 +2,24 @@ defmodule AgentExamples.Catalog do
   @moduledoc "The runnable examples and the descriptions shown on their LiveView pages."
   @examples [
     %{
+      slug: "proxy",
+      title: "Model proxy and safe fallback",
+      eyebrow: "Aikido · explicit model routing",
+      resource: Aikido.AI.Proxy.RequestAgent,
+      kind: :proxy,
+      tools: [],
+      description:
+        "Route a native model request through one target or ordered fallback with fresh credential references.",
+      detail:
+        "The primary fixture returns a replay-safe 429. The configured backup responds over real local HTTP; no live provider or saved credential is used.",
+      flow: [
+        "Pinned targets",
+        "Resolve selected credential",
+        "Bounded physical attempt",
+        "Safe fallback or stop"
+      ]
+    },
+    %{
       slug: "notifications",
       title: "Native notifications",
       eyebrow: "Typed PubSub publications",

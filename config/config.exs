@@ -28,6 +28,7 @@ config :aikido, :time_zone_database, TimeZoneInfo.TimeZoneDatabase
 config :logger, :default_formatter,
   format: "[$level] $message $metadata\n",
   metadata: [
+    :request_id,
     :agent_id,
     :agent_module,
     :action,

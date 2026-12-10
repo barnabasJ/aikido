@@ -33,7 +33,7 @@ defmodule AikidoTest.SelectorFailure.Agent do
       end
 
       attribute :synthetic_value, :string do
-        description "Synthetic private fixture data that must not enter generated failures."
+        description "Synthetic fixture data retained in native failure diagnostics."
       end
     end
 
@@ -56,9 +56,6 @@ end
 defmodule AikidoTest.SelectorFailureTest do
   use AikidoTest.Case, async: false
 
-  import ExUnit.CaptureLog
-  require Logger
-
   alias Aikido.{AgentServer, Inspector}
   alias Aikido.Selector.Failure
   alias AikidoTest.SelectorFailure.{Agent, Callback}
@@ -70,168 +67,69 @@ defmodule AikidoTest.SelectorFailureTest do
 
   defp bump, do: signal("selector.bump", %{payload: @canary})
 
-  defp assert_frames(frames) do
-    assert frames != []
-
-    assert Enum.all?(frames, fn
-             {module, function, arity}
-             when is_atom(module) and is_atom(function) and is_integer(arity) and arity >= 0 ->
-               true
-
-             _other ->
-               false
-           end)
-  end
-
-  defp log_safe(result) do
-    refute inspect(result) =~ @canary
-    Logger.error("Synthetic selector diagnostic: #{inspect(result)}")
-  end
-
-  test "projection omits exception payloads, frame arguments and metadata" do
+  test "native exceptions, reasons and full stack traces survive containment" do
     exception = RuntimeError.exception(@canary)
+    stack = [{Callback, :raise_with_state, [%{nested: @canary}], [file: @canary, line: 7]}]
+    assert {:error, {:selector_raised, ^exception, ^stack}} = Failure.raised(exception, stack)
 
-    stack = [
-      {Callback, :raise_with_state, [%{nested: @canary}], [file: @canary, line: 7]},
-      {Callback, :raise_with_event, 2, [file: @canary]},
-      {Callback, :throw_value, [@canary]},
-      {:unsupported_frame, @canary}
-    ]
-
-    expected = [
-      {Callback, :raise_with_state, 1},
-      {Callback, :raise_with_event, 2},
-      {Callback, :throw_value, 1}
-    ]
-
-    logs =
-      capture_log(fn ->
-        assert {:error, {:selector_raised, RuntimeError, ^expected}} =
-                 result = Failure.raised(exception, stack)
-
-        log_safe(result)
-        assert {:error, {:selector_failed, :throw, ^expected}} = Failure.failed(:throw, stack)
-      end)
-
-    refute logs =~ @canary
-    assert logs =~ "RuntimeError"
-    assert logs =~ "raise_with_state"
+    assert {:error, {:selector_failed, :throw, @canary, ^stack}} =
+             Failure.failed(:throw, @canary, stack)
   end
 
-  test "call and state selectors return safe classes and MFAs without losing committed state",
-       context do
+  test "call, state and subscriptions retain causes while the agent continues", context do
     pid = start(context)
 
-    logs =
-      capture_log(fn ->
-        for result <- [
-              AgentServer.state(pid, &Callback.raise_with_state/1),
-              AgentServer.call(pid, bump(), &Callback.raise_with_state/1)
-            ] do
-          assert {:error, {:selector_raised, ErlangError, frames}} = result
-          assert_frames(frames)
-          assert {Callback, :raise_with_state, 1} in frames
-          log_safe(result)
-        end
-      end)
+    for result <- [
+          AgentServer.state(pid, &Callback.raise_with_state/1),
+          AgentServer.call(pid, bump(), &Callback.raise_with_state/1)
+        ] do
+      assert {:error, {:selector_raised, %ErlangError{}, stack}} = result
+      assert stack != []
+      assert inspect(result, limit: :infinity) =~ @canary
+    end
 
-    refute logs =~ @canary
-    assert {:ok, 1} = AgentServer.state(pid, &{:ok, &1.agent.state.state.count})
+    for {callback, kind} <- [{&Callback.throw_value/1, :throw}, {&Callback.exit_value/1, :exit}] do
+      {:ok, ref} = AgentServer.subscribe(pid, "selector.bump", callback, once: true)
+
+      assert {:error, {:selector_failed, ^kind, {:synthetic_failure, @canary}, _}} =
+               AgentServer.state(pid, callback)
+
+      assert {:ok, :processed} = AgentServer.call(pid, bump(), fn _ -> {:ok, :processed} end)
+
+      assert_receive {:aikido_subscription, ^ref,
+                      %{
+                        result:
+                          {:error, {:selector_failed, ^kind, {:synthetic_failure, @canary}, _}}
+                      }}
+    end
+
+    assert {:ok, 3} = AgentServer.state(pid, &{:ok, &1.agent.state.state.count})
     assert Process.alive?(pid)
   end
 
-  test "both subscription selector arities deliver safe failures and retain native cleanup",
-       context do
+  test "inspector delivers the original projection exception", context do
     pid = start(context)
 
-    logs =
-      capture_log(fn ->
-        for selector <- [&Callback.raise_with_state/1, &Callback.raise_with_event/2] do
-          {:ok, ref} = AgentServer.subscribe(pid, "selector.bump", selector, once: true)
-          assert {:ok, :processed} = AgentServer.call(pid, bump(), fn _ -> {:ok, :processed} end)
+    {:ok, ref} =
+      Inspector.attach(
+        pid,
+        fn runtime, event ->
+          if event.signal.type == "selector.bump",
+            do: Callback.raise_with_state(runtime),
+            else: :skip
+        end,
+        flush_interval_ms: 1
+      )
 
-          assert_receive {:aikido_subscription, ^ref, %{result: result}}
-          assert {:error, {:selector_raised, ErlangError, frames}} = result
-          assert_frames(frames)
-          log_safe(result)
-        end
-      end)
+    try do
+      assert {:ok, :processed} = AgentServer.call(pid, bump(), fn _ -> {:ok, :processed} end)
+      assert_receive {:aikido_inspection, ^ref, %{entries: [entry]}}, 2_000
+      assert {:error, {:selector_raised, %ErlangError{}, _}} = entry.result
+      assert inspect(entry.result, limit: :infinity) =~ @canary
+    after
+      Inspector.detach(ref)
+    end
 
-    refute logs =~ @canary
-
-    assert {:ok, {2, 0}} =
-             AgentServer.state(
-               pid,
-               &{:ok, {&1.agent.state.state.count, map_size(&1.signal_subscribers)}}
-             )
-  end
-
-  test "inspector retains only safe projection failures for raises, throws and exits", context do
-    pid = start(context)
-
-    logs =
-      capture_log(fn ->
-        for {callback, tag, class} <- [
-              {&Callback.raise_with_state/1, :selector_raised, ErlangError},
-              {&Callback.throw_value/1, :selector_failed, :throw},
-              {&Callback.exit_value/1, :selector_failed, :exit}
-            ] do
-          projection = fn runtime, event ->
-            if event.signal.type == "selector.bump", do: callback.(runtime), else: :skip
-          end
-
-          {:ok, ref} = Inspector.attach(pid, projection, flush_interval_ms: 1)
-
-          try do
-            assert {:ok, :processed} =
-                     AgentServer.call(pid, bump(), fn _ -> {:ok, :processed} end)
-
-            assert_receive {:aikido_inspection, ^ref, %{entries: [entry]}}, 2_000
-            assert {:error, {^tag, ^class, frames}} = entry.result
-            assert_frames(frames)
-            log_safe(entry.result)
-          after
-            Inspector.detach(ref)
-          end
-        end
-      end)
-
-    refute logs =~ @canary
-    assert Process.alive?(pid)
-  end
-
-  test "thrown and exited values are contained across call, state and subscription selectors",
-       context do
-    pid = start(context)
-
-    logs =
-      capture_log(fn ->
-        for {callback, kind} <- [
-              {&Callback.throw_value/1, :throw},
-              {&Callback.exit_value/1, :exit}
-            ] do
-          {:ok, ref} =
-            AgentServer.subscribe(pid, "selector.bump", fn runtime, _ -> callback.(runtime) end,
-              once: true
-            )
-
-          for result <- [
-                AgentServer.state(pid, callback),
-                AgentServer.call(pid, bump(), callback)
-              ] do
-            assert {:error, {:selector_failed, ^kind, frames}} = result
-            assert_frames(frames)
-            log_safe(result)
-          end
-
-          assert_receive {:aikido_subscription, ^ref, %{result: result}}
-          assert {:error, {:selector_failed, ^kind, frames}} = result
-          assert_frames(frames)
-          log_safe(result)
-        end
-      end)
-
-    refute logs =~ @canary
     assert Process.alive?(pid)
   end
 

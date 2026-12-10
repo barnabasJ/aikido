@@ -113,9 +113,11 @@ defmodule Aikido.AI do
   @spec ask(GenServer.server(), String.t(), opts()) ::
           {:ok, String.t()} | {:error, term()}
   def ask(pid, query, opts \\ []) when is_binary(query) and is_list(opts) do
-    request_id = mint_request_id()
-    signal = build_ask_signal(query, request_id, opts) |> Aikido.Signal.capture_tracing()
-    launch(pid, signal, request_id)
+    with :ok <- validate_proxy_overrides(opts) do
+      request_id = mint_request_id()
+      signal = build_ask_signal(query, request_id, opts) |> Aikido.Signal.capture_tracing()
+      launch(pid, signal, request_id)
+    end
   end
 
   @doc """
@@ -135,6 +137,10 @@ defmodule Aikido.AI do
   @spec ask_sync(GenServer.server(), String.t(), opts()) ::
           {:ok, String.t() | nil} | {:error, term()}
   def ask_sync(pid, query, opts \\ []) when is_binary(query) and is_list(opts) do
+    with :ok <- validate_proxy_overrides(opts), do: await_run(pid, query, opts)
+  end
+
+  defp await_run(pid, query, opts) do
     timeout = Keyword.get(opts, :timeout, @default_await_timeout)
     request_id = mint_request_id()
     signal = build_ask_signal(query, request_id, opts) |> Aikido.Signal.capture_tracing()
@@ -184,6 +190,30 @@ defmodule Aikido.AI do
     Aikido.AgentServer.call(pid, signal, fn _ ->
       {:ok, :queued}
     end)
+  end
+
+  defp validate_proxy_overrides(options) do
+    model = options[:model]
+
+    proxy? =
+      options[:client] == Aikido.AI.Proxy.Client || Aikido.AI.Model.proxy?(model)
+
+    cond do
+      Keyword.has_key?(options, :inline_credentials) ->
+        {:error, Aikido.AI.Proxy.Errors.Configuration.exception(reason: :invalid_options)}
+
+      proxy? ->
+        with {:ok, _} <-
+               if(is_nil(model), do: {:ok, nil}, else: Aikido.AI.Proxy.Config.validate(model)),
+             :ok <- Aikido.AI.Proxy.RequestOptions.persisted(options[:llm_opts] || []) do
+          :ok
+        else
+          _ -> {:error, Aikido.AI.Proxy.Errors.Configuration.exception(reason: :invalid_options)}
+        end
+
+      true ->
+        :ok
+    end
   end
 
   defp mint_request_id, do: "req_" <> Ash.UUIDv7.generate()

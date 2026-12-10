@@ -14,6 +14,10 @@ defmodule AgentExamplesWeb.Router do
     plug(:browser_identity)
   end
 
+  scope "/proxy-demo", AgentExamplesWeb do
+    post("/:target/responses", ProxyDemoController, :respond)
+  end
+
   scope "/", AgentExamplesWeb do
     pipe_through :browser
 
@@ -27,6 +31,7 @@ defmodule AgentExamplesWeb.Router do
 
     live_session :examples, session: {__MODULE__, :live_session, []} do
       live("/", IndexLive)
+      live("/examples/proxy", ProxyLive)
       live("/examples/lua-permissions", LuaPermissionsLive)
       live("/examples/adaptive-tools", AdaptiveToolsLive)
       live("/examples/verified-work", VerifiedWorkLive)

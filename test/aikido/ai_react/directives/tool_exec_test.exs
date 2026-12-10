@@ -314,7 +314,7 @@ defmodule Aikido.AiReact.Directives.ToolExecTest do
     assert content["code"] == "tool_runtime_failure"
     assert content["error"] =~ "Inspect the target state before retrying"
     assert content["reference"]
-    refute signal.data.content =~ "secret-api-key"
+    assert signal.data.content =~ "secret-api-key"
   end
 
   test "runtime exceptions log a payload-free classification with the delivered reference",
@@ -335,11 +335,11 @@ defmodule Aikido.AiReact.Directives.ToolExecTest do
     assert log =~ "kind=exception code=exception exception=RuntimeError stack=stack_unavailable"
     refute log =~ "synthetic-credential-in-runtime-message"
     assert length(Regex.scan(~r/Tool test_add failed/, log)) == 1
-    refute signal.data.content =~ "synthetic-credential-in-runtime-message"
+    assert signal.data.content =~ "synthetic-credential-in-runtime-message"
     refute log =~ "context-credential-sentinel"
   end
 
-  test "runtime exits retain classification without arbitrary reason fields", context do
+  test "runtime exits retain original reason fields alongside classification", context do
     task = %{
       directive()
       | registry: %{
@@ -363,7 +363,7 @@ defmodule Aikido.AiReact.Directives.ToolExecTest do
     refute log =~ "tool_runtime_probe"
     refute log =~ "exit diagnostic sentinel"
     refute log =~ "private-key"
-    refute signal.data.content =~ "exit diagnostic sentinel"
+    assert signal.data.content =~ "exit diagnostic sentinel"
   end
 
   test "runtime diagnostics bound large reasons without changing the completion", context do
@@ -383,7 +383,7 @@ defmodule Aikido.AiReact.Directives.ToolExecTest do
     assert log =~ "reference #{content["reference"]}; reason "
     assert log =~ "kind=throw code=unknown_runtime_failure exception=none stack=stack_unavailable"
     refute log =~ "synthetic-private-throw-text"
-    refute signal.data.content =~ "synthetic-private-throw-text"
+    assert signal.data.content =~ "synthetic-private-throw-text"
     assert byte_size(log) < 1_300
   end
 
@@ -401,10 +401,10 @@ defmodule Aikido.AiReact.Directives.ToolExecTest do
     assert log =~ "reference #{content["reference"]}; reason "
     assert log =~ "kind=throw code=unknown_runtime_failure exception=none stack=stack_unavailable"
     refute log =~ "improper_tail"
-    refute signal.data.content =~ "improper_tail"
+    assert signal.data.content =~ "improper_tail"
   end
 
-  test "private typed runtime causes stay internal despite the diagnostic projection", context do
+  test "typed runtime causes remain available to application handling", context do
     task = %{
       directive()
       | registry: %{
@@ -427,10 +427,10 @@ defmodule Aikido.AiReact.Directives.ToolExecTest do
     assert log =~ "stack=stack_unavailable"
     assert length(Regex.scan(~r/Tool test_add failed/, log)) == 1
     refute log =~ "synthetic-private-runtime-cause"
-    refute signal.data.content =~ "synthetic-private-runtime-cause"
+    assert signal.data.content =~ "synthetic-private-runtime-cause"
   end
 
-  test "known structural exit codes omit their supplied payload", context do
+  test "known structural exit codes retain their supplied payload", context do
     task = %{
       directive()
       | registry: %{
@@ -447,7 +447,7 @@ defmodule Aikido.AiReact.Directives.ToolExecTest do
     assert log =~ "reference #{content["reference"]}; reason "
     assert log =~ "kind=exit code=badmatch exception=none stack=stack_unavailable"
     refute log =~ "synthetic-private-badmatch-payload"
-    refute signal.data.content =~ "synthetic-private-badmatch-payload"
+    assert signal.data.content =~ "synthetic-private-badmatch-payload"
   end
 
   test "an actual attempt transfer crash supplies argument-free runtime stack frames", context do
@@ -475,7 +475,7 @@ defmodule Aikido.AiReact.Directives.ToolExecTest do
     refute diagnostic =~ "tool transfer stack probe"
     refute diagnostic =~ "tool_call}"
     refute diagnostic =~ ".ex:"
-    refute signal.data.content =~ "tool transfer stack probe"
+    assert signal.data.content =~ "tool transfer stack probe"
   end
 
   test "an improper attempt exit stack preserves safe classification without its payload",
@@ -510,7 +510,7 @@ defmodule Aikido.AiReact.Directives.ToolExecTest do
           "private_stack_tail"
         ] do
       refute diagnostic =~ private
-      refute signal.data.content =~ private
+      assert signal.data.content =~ private
     end
   end
 

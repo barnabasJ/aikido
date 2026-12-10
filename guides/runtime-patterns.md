@@ -462,8 +462,8 @@ The cancellable attempt loop remains the sole SDK retry owner. A caller's wait
 timeout does not become a run deadline.
 
 The dependency currently resolves the reviewed `barnabasJ/req_llm` Git commit
-`c202c20c8eafc2a438969d4295d0b0ba2543c125`, which provides the absolute cutoff,
-caller-death cleanup and response-status observer. Hex ReqLLM 1.29's relative
+`5e6b8b8f9817acf37c71ccf4ffe65c1c05424951`, which provides the absolute cutoff,
+caller-death cleanup and native streaming task context transfer. Hex ReqLLM 1.29's relative
 whole-call timeout alone does not provide that contract. Applications declaring
 a top-level ReqLLM override must resolve the same Git identity and verify their
 lock and checked-out dependency; the version string alone is insufficient.
@@ -535,7 +535,8 @@ Typed worker errors retain their own specific public descriptions and guidance.
 when the error is nested in a ReqLLM error class. Accepted names are ASCII
 identifiers matching `[A-Za-z_][A-Za-z0-9_]*`, limited to 64 bytes through an Ash
 type; atom names become strings. Names are not trimmed. Descriptive messages,
-paths, values, malformed terms and oversized names are omitted. The safe name
+paths, values, malformed terms and oversized names do not populate this normalized field.
+The original error remains available as `cause`, including its name and payload. The normalized name
 appears in the public error message and, when present, Lua error vars. HTTP and
 timeout classifications and unknown-reason passthrough remain unchanged.
 
@@ -581,8 +582,9 @@ A model response with `finish_reason: :error` fails with
 the bounded `ai.handoff_response` diagnostics remain available for inspection.
 When ReqLLM retains structured provider error details, `handoff_response.error`
 contains only `type` and `code`, each limited to 128 characters through Ash types.
-Invalid or oversized details are omitted. Provider messages, bodies and credentials
-are excluded; absent codes or HTTP statuses are not inferred.
+Invalid or oversized details do not populate those normalized fields. The original
+provider error remains available as `handoff_response.cause`; applications own
+redaction and export. Absent codes or HTTP statuses are not inferred.
 The public `replace_context` action installs caller-supplied history while idle; automatic
 context handoff operates within an active run through its own result actions.
 
@@ -875,7 +877,9 @@ fixed failure kind, a recognized structural code (or `unknown_runtime_failure`),
 and the exception module when the captured term is an exception. It does not
 print error messages, private causes, arbitrary reason fields, arguments, scope,
 context or source paths. This is a payload-free projection, not arbitrary-text
-secret detection.
+secret detection. The tool-error JSON retains the full original diagnostic term
+as its `cause` string, alongside that classification and reference. Applications
+own retention, redaction and export of this value.
 
 Caught work exceptions and throws/exits currently do not retain their stack in
 `CancellableTask`; their diagnostic explicitly reports `stack_unavailable`.
@@ -968,22 +972,18 @@ and heartbeat timers continue to use their configured production intervals.
 A raised selector returns:
 
 ```elixir
-{:error, {:selector_raised, UndefinedFunctionError, [{MyApp.Selector, :project, 1}]}}
+{:error, {:selector_raised, exception, stacktrace}}
 ```
 
-The second element is an exception module, not an exception struct. Frames keep
-only module, function and arity; exception messages and fields, stack arguments,
-file metadata, agent state and signal payloads are not included. A throw or exit
-returns `{:error, {:selector_failed, kind, mfas}}`, with its reason omitted.
-All boundaries use `Aikido.Selector.Failure` for this projection. This deliberately
-changes the diagnostic content of the existing tagged failure tuples.
+The original exception struct and native stack trace are retained. A throw or
+exit returns `{:error, {:selector_failed, kind, reason, stacktrace}}` with the
+original reason. All boundaries use `Aikido.Selector.Failure` for containment.
+Applications own logging, retention, export and redaction of these values.
 
 Selector failure does not undo an adopted signal or its effects. The agent stays
 available for subsequent reads and commands. Successful selector results and
 explicit `{:error, reason}` returns pass through unchanged; subscriptions can
-still return `:skip`. These caller-authored projections remain responsible for
-the data they intentionally expose. The safe failure projection does not redact
-successful results, explicitly returned errors or ordinary reducer errors.
+still return `:skip`.
 
 ## Async signal receipts and stream backpressure
 
@@ -1047,3 +1047,13 @@ it. Native request IDs, callbacks and pending buffers are never slice state.
 The playground's **Conversation and work tracking** example has an **Offline stream burst** control
 using an offline lazy stream. Its inspector exposes ordered `ai.react.stream`
 sequences; the final answer is adopted after the final batch receipt.
+
+## Explicit model routing
+
+Use `Aikido.AI.Proxy` for a native model request with one target or an explicit
+ordered safe fallback route. Standalone calls and `Aikido.AI.Proxy.Client` agent
+calls share the temporary native request resource. Reducers adopt reservations
+and commitment before effects; each supervised worker resolves one credential
+reference and performs one provider attempt. No proxy request replays external
+work on restoration. See [Native model proxy](ai-proxy.md) for credential scope,
+stream ownership, budgets, capability checks and required Lynx proofs.

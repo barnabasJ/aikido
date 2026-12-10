@@ -205,11 +205,8 @@ defmodule Aikido.AiReact.ModelPreparationTest do
     refute persisted =~ second_options[:api_key]
   end
 
-  test "native preparation denial and invalid result have finite persisted failures", ctx do
-    for {action, secret} <- [
-          denied: "private-denied-preparation-secret",
-          invalid: "private-invalid-return-secret"
-        ] do
+  test "native preparation failures retain original diagnostics through persistence", ctx do
+    for action <- [:denied, :invalid] do
       worker =
         start_worker(ctx.receiver_scope, options: %{model_preparation: {Preparation, action}})
 
@@ -226,9 +223,19 @@ defmodule Aikido.AiReact.ModelPreparationTest do
 
       assert AshLua.Error.to_error(ai.error).code == "model_preparation_failed"
       assert is_binary(AshAi.ToToolError.to_tool_error(ai.error))
-      refute inspect(ai.error, limit: :infinity) =~ secret
-      refute Exception.message(ai.error) =~ secret
-      refute inspect(saved(worker), limit: :infinity) =~ secret
+      assert is_exception(ai.error.cause)
+      assert ai.error.cause.__struct__ == ai.error.cause_type
+      {:agent, restored} = saved(worker).agent
+      assert restored.state.ai.error.cause == ai.error.cause
+
+      if action == :invalid do
+        assert %Ash.Error.Changes.InvalidAttribute{field: :options, vars: details} =
+                 ai.error.cause
+
+        assert details[:expected_length] == 2
+        assert details[:value_length] == 3
+      end
+
       refute_receive {:provider_called, _, _, _, _}
     end
   end

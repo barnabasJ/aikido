@@ -95,7 +95,27 @@ defmodule Aikido.AiReact.Directives.LLMCall do
     source = "/agent/#{state.id}"
 
     preparation =
-      Aikido.AiReact.ModelPreparation.descriptor(state, directive.options.model_preparation)
+      %{
+        native:
+          if(Aikido.AI.Model.proxy?(directive.model),
+            do: nil,
+            else:
+              Aikido.AiReact.ModelPreparation.descriptor(
+                state,
+                directive.options.model_preparation
+              )
+          ),
+        proxy_controls: [
+          scope: Map.new(Aikido.AiReact.ModelPreparation.receiver_scope(state)),
+          instance: state.aikido,
+          correlation: %{
+            run_request_id: directive.request_id,
+            iteration: directive.iteration,
+            mode: directive.mode,
+            handoff_id: directive.handoff_id
+          }
+        ]
+      }
 
     tracers = Aikido.Signal.tracers(input_signal, state.aikido)
     transfer = Ash.ProcessHelpers.get_context_for_transfer(tracer: tracers)
@@ -180,14 +200,16 @@ defmodule Aikido.AiReact.Directives.LLMCall do
   end
 
   defp execution_options(d, scope) do
+    timeout = model_timeout(d)
+
     [
       tracer: scope[:tracer],
       timing: get_in(scope, [:context, :aikido_attempt_timing]),
-      timeout: d.options.model_timeout_ms,
+      timeout: timeout,
       deadline_at: d.deadline_at,
       progress_timeout:
-        if(streaming?(d), do: d.options.progress_timeout_ms, else: d.options.model_timeout_ms),
-      retries: d.options.model_max_retries,
+        if(streaming?(d), do: min(d.options.progress_timeout_ms, timeout), else: timeout),
+      retries: if(Aikido.AI.Model.proxy?(d.model), do: 0, else: d.options.model_max_retries),
       backoff: d.options.retry_backoff_ms,
       circuit_threshold: d.options.provider_failure_threshold,
       circuit_backoff: d.options.provider_backoff_ms,
@@ -197,17 +219,34 @@ defmodule Aikido.AiReact.Directives.LLMCall do
     ]
   end
 
+  defp model_timeout(%{model: %Aikido.AI.Proxy.Config{policy: policy}, options: options}),
+    do: min(options.model_timeout_ms, policy.timeout_ms)
+
+  defp model_timeout(d), do: d.options.model_timeout_ms
+
   defp streaming?(d), do: d.options.streaming && d.mode != :handoff
 
-  defp prepare_and_request(d, messages, options, notify, emit, nil, budget),
-    do: request_model_response(d, d.model, messages, options, notify, emit, budget)
-
-  defp prepare_and_request(d, messages, options, notify, emit, {action, scope}, budget) do
-    with {:ok, prepared} <-
-           Aikido.AiReact.ModelPreparation.prepare(action, d.model, options, scope) do
-      request_model_response(d, prepared.model, messages, prepared.options, notify, emit, budget)
+  defp prepare_and_request(
+         d,
+         messages,
+         options,
+         notify,
+         emit,
+         %{native: preparation, proxy_controls: controls},
+         budget
+       ) do
+    with {:ok, request} <- prepare_model_input(d, options, preparation),
+         {:ok, request} <-
+           Aikido.AI.Proxy.AgentConfiguration.prepared_request(d.model, request, controls) do
+      request_model_response(d, request.model, messages, request.options, notify, emit, budget)
     end
   end
+
+  defp prepare_model_input(d, options, nil),
+    do: Aikido.AiReact.Types.ModelRequest.new(%{model: d.model, options: options})
+
+  defp prepare_model_input(d, options, {action, scope}),
+    do: Aikido.AiReact.ModelPreparation.prepare(action, d.model, options, scope)
 
   defp request_model_response(
          d,
@@ -220,11 +259,9 @@ defmodule Aikido.AiReact.Directives.LLMCall do
        ) do
     with {:ok, options} <- Aikido.AiReact.ModelRequestBudget.options(options, timing, deadline) do
       options =
-        options
-        |> Aikido.AiReact.ModelRequestTracing.options(tracers)
-        |> Keyword.put(:on_response_status, fn %{status: status} ->
-          notify.({:observation, %{status: status}})
-        end)
+        if Aikido.AI.Model.proxy?(d.model),
+          do: options,
+          else: Aikido.AiReact.ModelRequestTracing.options(options, tracers)
 
       perform_model_request(d, model, messages, options, notify, emit, timing)
     end

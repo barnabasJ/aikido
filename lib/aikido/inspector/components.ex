@@ -217,7 +217,7 @@ if Code.ensure_loaded?(Phoenix.LiveView) do
         </div>
         <footer class="inspector-footer">
           <span :if={@entry} title={@entry.agent_id}>#{@entry.sequence} · {@entry.agent_id}</span>
-          <span title="Conversation bodies and credential fields are redacted. Large values are truncated.">Redacted · UTC</span>
+          <span title="Fields declared sensitive by the application are hidden. Large values are truncated.">Schema projection · UTC</span>
         </footer>
       </section>
       """

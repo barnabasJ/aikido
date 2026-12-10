@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+- Preserve native diagnostic causes and application telemetry payload settings.
+  Remove hardcoded inspector field-name redaction and hidden error inspection.
+  Native model-preparation failures retain their original causes through persistence.
+  Selector failures now retain exceptions and full native stack traces; thrown
+  and exited selectors return `{:selector_failed, kind, reason, stacktrace}`.
+  Applications own redaction and export. Explicit Ash sensitivity continues to
+  control requested inspector projections without rewriting source values.
+
+- Add `Aikido.AI.Proxy` with native ReqLLM responses/streams, reference-only scoped
+  credential resolution, ordered safe fallback, one reservation budget and cutoff,
+  request-local capacity groups and native temporary request hosting. Integrate
+  through `Proxy.Client` in the existing model slot, retain interrupted-run
+  restoration, and disable competing retries. Add production Lynx laws with an
+  exact Lean toolchain, generated event tests, real socket/persistence tests and
+  a synthetic interactive proxy example at `/examples/proxy`. Retain per-message
+  producing-model provenance and propagate native Ash tracing through requests,
+  fallback, credential resolution, cooldowns and deferred stream callbacks.
+  Preserve native WebSocket negotiation and size fallback within each target-call
+  reservation, with socket cleanup on consumer halt and owner death. Prove
+  accounting and defined results over arbitrary finite production transitions.
+  Prefer same-target rate-limit retries for waits up to a configurable five seconds,
+  then eligible ordered fallback, within the original deadline and reservation
+  budget. Preserve native diagnostics through transient resolver options, bypass
+  legacy whole-model preparation for proxy models, and distinguish retries from
+  actual target switches in producing-model metadata. Retry clearly rejected
+  pre-activity streaming capacity failures on the same native handle, with final
+  response assembly using the actual successful provider/model/context. Prior
+  provider activity, ambiguous acceptance and committed output prevent replay.
+
 - Add development/test-only AshQuint model replays for the pure ReAct transition
   core. Generated traces check setup/readiness correlation, stream ordering and
   retry supersession, cancellation, completion and restart, comparing adopted
@@ -23,22 +52,14 @@
   configurable same-signature provider backoff within the existing retry loop,
   and a deterministic resilience example. Carry the original absolute cutoff
   into the reviewed ReqLLM fork so native inner requests, retry waits and caller
-  cleanup share that budget. Observe actual HTTP status through a transient
-  I/O callback; no function is retained in state or checkpoints. Native ReqLLM
+  cleanup share that budget. Use native ReqLLM request telemetry for HTTP status
+  reporting; remove the fork-specific status callback and its transient adapters. Native ReqLLM
   owns transport clamping, preserving shorter caller limits. Preserve native Ash
   tracing across buffered HTTP tasks through composable transient Req plugins,
   retaining application-owned plugins and adapters.
   Coalesce wire observations before state adoption and telemetry, retaining
   exact final counts without per-chunk publication. Scheduling and preparation
   share the supervisor's single immutable attempt cutoff.
-
-- Project selector failures defensively across calls, state reads, subscriptions
-  and inspector projections. `:selector_raised` now contains the exception's
-  module and argument-free `{module, function, arity}` frames, replacing the raw
-  exception and stacktrace. Throws and exits are contained as `:selector_failed`
-  with the failure kind and the same safe frames, without their reason values.
-  Successful values, explicit selector errors and subscription skips retain
-  their existing behavior.
 
 - Add `Aikido.Thread.Journal.append_with_entries/3`, returning the updated
   journal and the exact newly accepted typed entries in order. Replay retries

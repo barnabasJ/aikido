@@ -1,0 +1,23 @@
+name: Proxy production laws
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  proofs:
+    name: Required proxy laws
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: '28.5.0.4'
+          elixir-version: '1.19.5'
+      - uses: ./.github/actions/setup-proxy-lean
+      - run: MIX_ENV=test mix deps.get --check-locked
+      - run: MIX_ENV=test mix test test/aikido/ai/proxy/laws --only laws --max-cases 1
+        env:
+          LYNX_CACHE: '0'
+      - run: MIX_ENV=test python3 scripts/verify_proxy_proof_mutations.py

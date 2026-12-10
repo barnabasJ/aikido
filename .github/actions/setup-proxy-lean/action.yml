@@ -1,0 +1,14 @@
+name: Pinned proxy proof toolchain
+description: Install the Lean toolchain required by the pinned Lynx source
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/aikido-elan-init.sh
+        sh /tmp/aikido-elan-init.sh -y --no-modify-path --default-toolchain "$(cat lean-toolchain)"
+        echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+    - shell: bash
+      run: |
+        "$HOME/.elan/bin/lean" --version
+        "$HOME/.elan/bin/lake" --version

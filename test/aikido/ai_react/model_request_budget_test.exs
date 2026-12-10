@@ -144,6 +144,8 @@ defmodule Aikido.NativeModelRequestBudgetTest do
     assert options.receive_timeout in 1..10_000
     assert options.finch[:pool_timeout] == options.receive_timeout
     assert options.finch[:request_timeout] == options.receive_timeout
-    assert native_deadline.expires_at <= monotonic
+    assert options.total_deadline_at == absolute
+    # Independently truncated wall/monotonic millisecond samples can differ by one tick.
+    assert native_deadline.expires_at <= monotonic + 1
   end
 end

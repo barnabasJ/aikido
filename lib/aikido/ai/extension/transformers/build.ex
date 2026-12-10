@@ -59,7 +59,7 @@ defmodule Aikido.AI.Extension.Transformers.Build do
       tool_options: [{:array, :tuple}, [], false],
       hooks: [{:array, Aikido.AiReact.Hooks.Hook}, [], false],
       tool_context: [:map, %{}, false],
-      model: [:term, nil, true],
+      model: [Aikido.AI.Model, nil, true],
       client: [:module, ReqLLM.Generation, false],
       llm_opts: [{:array, :tuple}, [], false],
       system_prompt: [:string, nil, true],

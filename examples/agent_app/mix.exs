@@ -11,7 +11,7 @@ defmodule AgentExamples.MixProject do
         {:aikido, path: "../.."},
         {:req_llm, "~> 1.29",
          git: "https://github.com/barnabasJ/req_llm.git",
-         ref: "c202c20c8eafc2a438969d4295d0b0ba2543c125",
+         ref: "78ee402f5e3d4c86fdd16f5d1d5ee6c29e7c0848",
          override: true},
         {:ekv,
          git: "https://github.com/barnabasJ/ekv.git",

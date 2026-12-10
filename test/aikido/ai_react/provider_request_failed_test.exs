@@ -3,6 +3,24 @@ defmodule Aikido.ProviderRequestFailedTest do
 
   alias Aikido.AiReact.Errors.ProviderRequestFailed
 
+  test "checkpointed errors predating the cause field still format through native protocols" do
+    errors = [
+      ProviderRequestFailed.exception(cause_type: ReqLLM.Error.API.Request, status: 429),
+      Aikido.AiReact.Errors.ModelPreparationFailed.exception(
+        resource: __MODULE__,
+        action: :prepare,
+        cause_type: Ash.Error.Forbidden
+      )
+    ]
+
+    for error <- errors do
+      legacy = Map.delete(error, :cause)
+      assert is_binary(legacy.__struct__.message(legacy))
+      assert is_binary(AshAi.ToToolError.to_tool_error(legacy))
+      assert is_map(AshLua.Error.to_error(legacy))
+    end
+  end
+
   test "public conversion retains identifier-shaped parameter names from raw and nested errors" do
     for name <- [:model, "max_tokens", String.duplicate("p", 64)] do
       raw =
@@ -20,13 +38,13 @@ defmodule Aikido.ProviderRequestFailedTest do
         assert Map.get(error, :parameter) == to_string(name)
         assert Exception.message(error) =~ "Parameter: #{name}."
         assert AshLua.Error.to_error(error).vars.parameter == to_string(name)
-        refute inspect(error, limit: :infinity) =~ "PRIVATE-VALUE-OR-BODY"
-        refute Exception.message(error) =~ "PRIVATE-VALUE-OR-BODY"
+        assert error.cause === reason
+        assert Exception.message(error) =~ "PRIVATE-VALUE-OR-BODY"
       end
     end
   end
 
-  test "malformed and oversized parameter names omit private data from every public surface" do
+  test "unstructured parameter names retain the native cause alongside normalized classification" do
     private = "PRIVATE-VALUE-OR-BODY"
 
     for name <- [
@@ -58,10 +76,10 @@ defmodule Aikido.ProviderRequestFailedTest do
         assert error.cause_type == ReqLLM.Error.Invalid.Parameter
         assert Map.get(error, :parameter) == nil
         refute Map.has_key?(AshLua.Error.to_error(error).vars, :parameter)
-        refute inspect(error, limit: :infinity) =~ private
-        refute Exception.message(error) =~ private
-        refute AshAi.ToToolError.to_tool_error(error) =~ private
-        refute inspect(AshLua.Error.to_error(error), limit: :infinity) =~ private
+        assert inspect(error, limit: :infinity) =~ private
+        assert Exception.message(error) =~ private
+        assert AshAi.ToToolError.to_tool_error(error) =~ private
+        assert inspect(AshLua.Error.to_error(error), limit: :infinity) =~ private
       end
     end
   end
@@ -82,8 +100,8 @@ defmodule Aikido.ProviderRequestFailedTest do
       assert error.status == status
       assert Map.get(error, :parameter) == nil
       assert Exception.message(error) =~ "HTTP #{status}"
-      refute inspect(error, limit: :infinity) =~ private
-      refute Exception.message(error) =~ private
+      assert inspect(error, limit: :infinity) =~ private
+      assert Exception.message(error) =~ private
     end
 
     error =
@@ -110,7 +128,7 @@ defmodule Aikido.ProviderRequestFailedTest do
     end
   end
 
-  test "known transport causes are typed without exposing raw errors or inventing a timeout phase" do
+  test "known transport causes retain original errors without inventing a timeout phase" do
     cause = Req.TransportError.exception(reason: :timeout)
 
     raw =
@@ -126,7 +144,7 @@ defmodule Aikido.ProviderRequestFailedTest do
       assert error.transport_reason == :timeout
       assert error.timeout_phase == nil
       assert error.status == nil
-      refute inspect(error) =~ "PRIVATE-"
+      assert error.cause === original
       assert AshLua.Error.to_error(error).vars.transport_reason == :timeout
     end
 

@@ -1,9 +1,9 @@
 defmodule Aikido.AiReact.Errors.ModelPreparationFailed do
-  @moduledoc "Finite model preparation failure without raw action input, options or provider credentials."
-  use Splode.Error, fields: [:resource, :action, :cause_type], class: :invalid
+  @moduledoc "Model preparation classification alongside the original native diagnostic cause."
+  use Splode.Error, fields: [:resource, :action, :cause_type, :cause], class: :invalid
 
   def message(error) do
-    "Model preparation #{inspect(error.resource)}.#{error.action} failed under the receiving agent's authority (#{inspect(error.cause_type)}). #{recovery(error)} No model generation call was made for this attempt."
+    "Model preparation #{inspect(error.resource)}.#{error.action} failed under the receiving agent's authority (#{inspect(error.cause_type)}). #{recovery(error)} No model generation call was made for this attempt. Cause: #{inspect(Map.get(error, :cause))}"
   end
 
   defp recovery(%{cause_type: Ash.Error.Forbidden}),

@@ -30,7 +30,9 @@ defmodule AgentExamplesWeb.Components.Resilience do
       >{query}</button>
       <button id="cancel-run" class="button danger" phx-click="cancel_run">Cancel pending attempt</button>
       <p>Failing tool batches: {Map.get(@run.snapshot.ai, :tool_error_streak, 0)}</p>
-      <p>Provider opens a circuit after a synthetic stream failure, waits one second and exhausts its single retry. Attempt facts below contain no provider payload.</p>
+      <p>
+        Provider opens a circuit after a synthetic stream failure, waits one second and exhausts its single retry. Attempt facts below contain no provider payload.
+      </p>
       <.model_attempts attempts={Map.get(@run.snapshot.ai, :model_attempts, [])} />
     </section>
     """
@@ -43,15 +45,30 @@ defmodule AgentExamplesWeb.Components.Resilience do
     <div class="model-attempts" id="model-attempts">
       <table>
         <thead>
-          <tr><th>Turn / attempt</th><th>Mode</th><th>Phase</th><th>Budget</th><th>Wire / progress / rendered</th><th>HTTP</th></tr>
+          <tr>
+            <th>Turn / attempt</th><th>Mode</th><th>Phase</th><th>Budget</th><th>
+              Wire / progress / rendered
+            </th><th>HTTP</th>
+          </tr>
         </thead>
         <tbody>
-          <tr :for={attempt <- @attempts} data-absolute-deadline={Map.get(attempt, :absolute_deadline_at)}>
+          <tr
+            :for={attempt <- @attempts}
+            data-absolute-deadline={Map.get(attempt, :absolute_deadline_at)}
+          >
             <td>{attempt.iteration} / {attempt.attempt}</td>
             <td>{attempt.mode}</td>
             <td>{attempt.phase}</td>
-            <td title={"Absolute cutoff (Unix ms): #{Map.get(attempt, :absolute_deadline_at, "Unknown")}"}>{Map.get(attempt, :timeout_ms, 0)} ms</td>
-            <td>{Map.get(attempt, :wire_chunks, 0)} / {Map.get(attempt, :qualifying_chunks, 0)} / {Map.get(attempt, :rendered_chunks, 0)}</td>
+            <td title={"Absolute cutoff (Unix ms): #{Map.get(attempt, :absolute_deadline_at, "Unknown")}"}>
+              {Map.get(attempt, :timeout_ms, 0)} ms
+            </td>
+            <td>
+              {Map.get(attempt, :wire_chunks, 0)} / {Map.get(attempt, :qualifying_chunks, 0)} / {Map.get(
+                attempt,
+                :rendered_chunks,
+                0
+              )}
+            </td>
             <td>{Map.get(attempt, :status, "Unknown")}</td>
           </tr>
         </tbody>

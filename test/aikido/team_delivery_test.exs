@@ -78,7 +78,7 @@ defmodule Aikido.TeamDeliveryTest do
     :ok
   end
 
-  test "background failures without a public error protocol omit private exception contents" do
+  test "background failures retain native exception messages" do
     signal =
       Aikido.Team.TaskDelivery.conversation_message_for_task_result(%{
         id: "failed-task",
@@ -89,7 +89,7 @@ defmodule Aikido.TeamDeliveryTest do
 
     assert signal.data.text =~ "RuntimeError"
     assert signal.data.text =~ "Inspect the worker's state"
-    refute signal.data.text =~ "private-provider-key"
+    assert signal.data.text =~ "private-provider-key"
   end
 
   test "bare timeout narration is non-prescriptive and typed causes keep their own details" do

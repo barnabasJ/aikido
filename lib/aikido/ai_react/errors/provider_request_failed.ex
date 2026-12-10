@@ -1,7 +1,8 @@
 defmodule Aikido.AiReact.Errors.ProviderRequestFailed do
-  @moduledoc "Public provider failure details without request bodies, headers or raw provider messages."
+  @moduledoc "Provider failure classification alongside the original native diagnostic cause."
   use Splode.Error,
     fields: [
+      :cause,
       :cause_type,
       :status,
       :timeout_phase,
@@ -14,21 +15,28 @@ defmodule Aikido.AiReact.Errors.ProviderRequestFailed do
 
   @doc "Convert native ReqLLM failures at the model-call boundary; retain application error contracts."
   def from_reason(%Aikido.AiReact.Errors.ModelTimeout{} = error) do
-    exception(cause_type: error.__struct__, timeout_phase: error.kind, timeout_ms: error.timeout)
+    exception(
+      cause: error,
+      cause_type: error.__struct__,
+      timeout_phase: error.kind,
+      timeout_ms: error.timeout
+    )
   end
 
   def from_reason(%{__struct__: module} = error)
       when module in [Req.TransportError, Finch.TransportError, Mint.TransportError] do
-    exception([cause_type: module] ++ transport_fields(error))
+    exception([cause: error, cause_type: module] ++ transport_fields(error))
   end
 
   def from_reason(%{__struct__: module} = error) when is_atom(module) and is_exception(error) do
     case Module.split(module) do
       ["ReqLLM", "Error" | _] ->
+        original = error
         error = first_provider_error(error)
 
         exception(
           [
+            cause: original,
             cause_type: error.__struct__,
             status: public_status(Map.get(error, :status)),
             timeout_phase: public_timeout_phase(Map.get(error, :kind)),
@@ -49,7 +57,8 @@ defmodule Aikido.AiReact.Errors.ProviderRequestFailed do
       failure_description(error),
       transport_description(error),
       parameter_description(error),
-      recovery(error)
+      recovery(error),
+      if(Map.get(error, :cause), do: "Cause: #{inspect(Map.get(error, :cause))}")
     ]
     |> Enum.reject(&is_nil/1)
     |> Enum.join(" ")

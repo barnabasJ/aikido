@@ -20,7 +20,7 @@ defmodule Aikido.AI.Extension.Verifiers.Validate do
 
     case Ash.Type.cast_input(:module, client) do
       {:ok, module} when not is_nil(module) ->
-        :ok
+        validate_proxy(dsl, module)
 
       _invalid ->
         {:error,
@@ -28,6 +28,28 @@ defmodule Aikido.AI.Extension.Verifiers.Validate do
            message: "ai.client must resolve to an available module, got: #{inspect(client)}",
            path: [:ai, :client]
          )}
+    end
+  end
+
+  defp validate_proxy(dsl, client) do
+    model = Spark.Dsl.Verifier.get_option(dsl, [:ai], :model)
+    options = Spark.Dsl.Verifier.get_option(dsl, [:ai], :llm_opts, [])
+
+    if client == Aikido.AI.Proxy.Client || Aikido.AI.Model.proxy?(model) do
+      with true <- is_nil(model) || match?({:ok, _}, Aikido.AI.Proxy.Config.validate(model)),
+           :ok <- Aikido.AI.Proxy.RequestOptions.persisted(options) do
+        :ok
+      else
+        _ ->
+          {:error,
+           Spark.Error.DslError.exception(
+             message:
+               "Proxy models require valid credential references and non-secret generation options",
+             path: [:ai, :model]
+           )}
+      end
+    else
+      :ok
     end
   end
 end

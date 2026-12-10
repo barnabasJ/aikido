@@ -129,11 +129,23 @@ defmodule AgentExamplesWeb.Components.NestedTeams do
         </form>
         <details class="root-team-controls">
           <summary>Root team commands</summary>
-          <button id="read-coordination" phx-click="read_coordination" class="button secondary" disabled={!active?(@run)}>
+          <button
+            id="read-coordination"
+            phx-click="read_coordination"
+            class="button secondary"
+            disabled={!active?(@run)}
+          >
             Read coordination view
           </button>
-          <p>Names, recorded availability and the coordinator's own tasks; no member startup configuration.</p>
-          <div :if={@coordination && active?(@run) && @coordination.pid == @run.record.pid} id="coordination-view"><.inspected_value value={@coordination.view} /></div>
+          <p>
+            Names, recorded availability and the coordinator's own tasks; no member startup configuration.
+          </p>
+          <div
+            :if={@coordination && active?(@run) && @coordination.pid == @run.record.pid}
+            id="coordination-view"
+          >
+            <.inspected_value value={@coordination.view} />
+          </div>
           <button
             id="spawn-squad"
             phx-click="spawn_squad"

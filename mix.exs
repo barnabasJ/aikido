@@ -42,7 +42,18 @@ defmodule Aikido.MixProject do
       ],
       argus: [
         analyses: [:all],
-        engine: :require
+        engine: :require,
+        # Reviewed findings: independently addressed agent instances share this
+        # callback module; DurableServer owns exit trapping; interface atoms are
+        # generated from trusted Spark DSL. See the verification report.
+        ignore: [
+          findings: [
+            {:blocking, {Aikido.AgentServer, :handle_call, 3}},
+            {:shutdown, {Aikido.AgentServer, :terminate, 2}},
+            {:unsafe_input,
+             {Aikido.Domain.Extension.Transformers.Build, :public_action_interface, 2}}
+          ]
+        ]
       ]
     ]
   end
@@ -86,6 +97,7 @@ defmodule Aikido.MixProject do
           "guides/ash-integration.md",
           "guides/teams.md",
           "guides/runtime-patterns.md",
+          "guides/ai-proxy.md",
           "guides/multi-tenancy.md"
         ],
         Examples: [
@@ -99,6 +111,7 @@ defmodule Aikido.MixProject do
         {"guides/ash-integration.md", title: "Ash Integration"},
         {"guides/teams.md", title: "Teams"},
         {"guides/runtime-patterns.md", title: "Runtime Patterns"},
+        {"guides/ai-proxy.md", title: "Native Model Proxy"},
         {"guides/multi-tenancy.md", title: "Multi-Tenancy"},
         {"examples/agent_app/README.md", title: "Example Application", filename: "example-app"},
         {"examples/agent_app/AI.md", title: "AI Examples", filename: "ai-examples"},
@@ -153,7 +166,7 @@ defmodule Aikido.MixProject do
       {:req_llm, "~> 1.29",
        git: "https://github.com/barnabasJ/req_llm.git",
        override: true,
-       ref: "c202c20c8eafc2a438969d4295d0b0ba2543c125"},
+       ref: "78ee402f5e3d4c86fdd16f5d1d5ee6c29e7c0848"},
       {:spark, "~> 2.2"},
       {:splode, "~> 0.3.0"},
       {:telemetry, "~> 1.3"},
@@ -181,6 +194,11 @@ defmodule Aikido.MixProject do
       {:expublish, "~> 2.7", only: [:dev], runtime: false},
       {:mix_test_watch, "~> 1.0", only: [:dev, :test], runtime: false},
       {:mimic, "~> 2.0", only: :test},
+      {:lynx,
+       git: "https://github.com/josevalim/lynx.git",
+       ref: "40ca512f77070284248e88b3dbbaa26ee71f9535",
+       only: :test},
+      {:stream_data, "~> 1.4"},
       {:mix_test_interactive, "~> 5.1", only: :dev, runtime: false}
     ]
   end

@@ -203,7 +203,7 @@ defmodule Aikido.AiReact.Directives.LLMCallTest do
     assert signal.data == %{reason: :rate_limited, request_id: "req_1"}
   end
 
-  test "native provider failures preserve public diagnostics and omit private exception fields",
+  test "native provider failures preserve original diagnostic causes",
        context do
     cases = [
       {ReqLLM.Error.API.Request.exception(
@@ -235,7 +235,7 @@ defmodule Aikido.AiReact.Directives.LLMCallTest do
       assert Exception.message(error) =~ description
       assert AshAi.ToToolError.to_tool_error(error) =~ recovery
       assert AshLua.Error.to_error(error).message =~ recovery
-      refute inspect(error) =~ "private-provider-key"
+      assert error.cause === failure
     end
   end
 

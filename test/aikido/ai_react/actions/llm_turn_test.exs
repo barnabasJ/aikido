@@ -330,7 +330,7 @@ defmodule Aikido.AiReact.LLMTurnTest do
       end)
 
     assert %{accepted_messages: accepted} = outputs
-    assert length(accepted) >= 1
+    assert accepted != []
 
     assert Enum.map(accepted, & &1.role) ==
              changes.context.messages

@@ -33,8 +33,9 @@ jobs:
             _build
             ~/.cache/argus/flowlog
           key: ${{ runner.os }}-otp28-elixir${{ matrix.elixir }}-${{ hashFiles('mix.lock') }}
+      - uses: ./.github/actions/setup-proxy-lean
       - run: mix deps.get
-      - run: mix test
+      - run: mix test --max-cases 1
       - name: Quality
         if: matrix.elixir == '1.19'
         run: mix q

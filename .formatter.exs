@@ -1,4 +1,10 @@
 spark_locals_without_parens = [
+  law: 2,
+  laws: 2,
+  termination_suffix: 2,
+  termination_suffix: 3,
+  cutoff: 1,
+  cutoff_impls: 2,
   activation: 1,
   agent: 2,
   agent: 3,

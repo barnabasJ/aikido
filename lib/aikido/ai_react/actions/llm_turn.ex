@@ -79,7 +79,7 @@ defmodule Aikido.AiReact.Actions.LlmTurn do
 
   defp append_model_message(state, response) do
     state
-    |> Conversation.append_message(response.message)
+    |> Conversation.append_message(Aikido.AI.Proxy.Provenance.message(response))
     |> Map.update!(:iteration, &(&1 + 1))
   end
 

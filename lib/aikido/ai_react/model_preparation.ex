@@ -39,19 +39,19 @@ defmodule Aikido.AiReact.ModelPreparation do
       {:ok, request}
     else
       {:error, error} -> failure(resource, action, error)
-      _unexpected -> failure(resource, action, nil)
+      unexpected -> failure(resource, action, {:invalid_result, unexpected})
     end
   rescue
     error -> failure(resource, action, error)
   catch
-    kind, _reason -> failure(resource, action, kind)
+    kind, reason -> failure(resource, action, {kind, reason, __STACKTRACE__})
   end
 
   defp failure(resource, action, cause) do
     type =
       case cause do
         %{__struct__: module} -> module
-        kind when kind in [:exit, :throw, :error] -> kind
+        {kind, _reason, _stacktrace} when kind in [:exit, :throw, :error] -> kind
         _ -> :invalid_result
       end
 
@@ -59,6 +59,7 @@ defmodule Aikido.AiReact.ModelPreparation do
      Aikido.AiReact.Errors.ModelPreparationFailed.exception(
        resource: resource,
        action: action,
+       cause: cause,
        cause_type: type
      )}
   end

@@ -364,7 +364,8 @@ defmodule Aikido.ContextHandoffTest do
                    finish_reason: turn.finish_reason,
                    text_bytes: byte_size(turn.text),
                    tool_call_count: length(turn.tool_calls),
-                   model: String.slice(response.model, 0, 256)
+                   model: String.slice(response.model, 0, 256),
+                   cause: Map.get(response.provider_meta || %{}, "error")
                  }
 
         {:error, _} ->
@@ -525,9 +526,11 @@ defmodule Aikido.ContextHandoffTest do
         assert failed.handoff_response.finish_reason == turn.finish_reason
         assert failed.handoff_response.text_bytes == byte_size(ReqLLM.Response.text(turn))
         assert failed.handoff_response[:error] == error_details
+        assert failed.handoff_response.cause === Map.get(turn.provider_meta || %{}, "error")
+        checkpoint = Aikido.AiReact.Slice.externalize(failed)
+        assert checkpoint.handoff_response.cause === failed.handoff_response.cause
       end
 
-      refute inspect(failed) =~ private
       refute_received {:request, _, _, _}
     end
   end

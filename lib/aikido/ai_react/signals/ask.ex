@@ -45,7 +45,7 @@ defmodule Aikido.AiReact.Signals.Ask do
         allow_nil? false
       end
 
-      attribute :model, :term do
+      attribute :model, Aikido.AI.Model do
         description "Optional model override for the requested run."
       end
 

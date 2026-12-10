@@ -5,6 +5,8 @@ defmodule AgentExamples.Source do
            [
              "examples/agent_app/lib/agent_examples/**/*.ex",
              "lib/aikido/ai.ex",
+             "lib/aikido/ai/proxy.ex",
+             "lib/aikido/ai/proxy/**/*.ex",
              "lib/aikido/ai_react/**/*.ex",
              "lib/aikido/ai_worker/**/*.ex",
              "lib/aikido/todo/**/*.ex",
@@ -130,7 +132,7 @@ defmodule AgentExamples.Source do
     Enum.filter(@definitions, fn entry ->
       entry.module in modules ||
         Enum.any?(modules, &String.starts_with?(entry.name, inspect(&1) <> ".")) ||
-        (AgentExamples.Catalog.ai?(example) &&
+        (AgentExamples.Catalog.ai?(example) && !String.starts_with?(entry.name, "Aikido.AI.Proxy") &&
            Enum.any?(@ai_owners, fn owner ->
              entry.module == owner || String.starts_with?(entry.name, inspect(owner) <> ".")
            end))
@@ -146,6 +148,8 @@ defmodule AgentExamples.Source do
       })
     )
   end
+
+  defp supporting_modules("proxy"), do: [AgentExamples.ProxyDemo, Aikido.AI.Proxy]
 
   defp supporting_modules(slug) when slug in ["adaptive-tools", "verified-work", "resilience"],
     do: [AgentExamples.Scenarios, Aikido.Todo]

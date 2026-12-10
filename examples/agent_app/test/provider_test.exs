@@ -133,7 +133,7 @@ defmodule AgentExamples.ProviderTest do
     assert ReqLLM.Response.text(response) == "Real provider path"
   end
 
-  test "live provider errors retain HTTP status and recovery without private response details" do
+  test "live provider errors retain HTTP status, recovery and original diagnostic causes" do
     owner = Ash.UUIDv7.generate()
     key = "redaction-test-key"
 
@@ -161,8 +161,8 @@ defmodule AgentExamples.ProviderTest do
 
       assert Exception.message(error) =~ "HTTP #{status}"
       assert error |> AshAi.ToToolError.to_tool_error() |> String.downcase() =~ "retry"
-      refute inspect(error) =~ key
-      refute Exception.message(error) =~ "Rejected"
+      assert error.cause.response_body == %{"error" => %{"message" => "Rejected #{key}"}}
+      assert Exception.message(error) =~ "Rejected"
     end
   end
 

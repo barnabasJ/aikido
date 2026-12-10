@@ -51,7 +51,7 @@ defmodule AgentExamples.InspectorTest do
     assert Inspector.Filter.matches?(event, filter.("  -  "))
   end
 
-  test "projections redact secrets, private scope and executable values" do
+  test "untyped projections preserve diagnostic values and bound executable values" do
     projected =
       Inspector.project_state(%{
         state: %{count: 1},
@@ -67,11 +67,12 @@ defmodule AgentExamples.InspectorTest do
       })
 
     encoded = Jason.encode!(projected)
-    refute encoded =~ "never-show"
-    refute encoded =~ "hidden"
-    refute encoded =~ "private history"
+    assert encoded =~ "never-show"
+    assert encoded =~ "hidden"
+    assert encoded =~ "private history"
     assert projected["state"]["count"] == 1
-    assert projected["ai"]["config"]["apiKey"] == "[redacted]"
+    assert projected["ai"]["config"]["apiKey"] == "hidden"
+    assert projected["ai"]["prepared_tools"] == ["[function]"]
     assert projected["process"] == "[process]"
   end
 
@@ -164,16 +165,16 @@ defmodule AgentExamples.InspectorTest do
 
     projected = Inspector.project_event(event)
     assert projected.signal.type == "work.start"
-    assert projected.signal.data["api_key"] == "[redacted]"
+    assert projected.signal.data["api_key"] == "hidden"
     assert [%{type: "Aikido.Directives.AsyncTask", fields: fields}] = projected.directives
     assert fields["work"] == "[function]"
     assert fields["success_type"] == "work.done"
     assert fields["error_type"] == "work.failed"
-    assert fields["payload"] == %{"count" => 7, "api_key" => "[redacted]"}
+    assert fields["payload"] == %{"count" => 7, "api_key" => "hidden"}
     assert fields["source"] == "/example"
     assert fields["target"] == "[process]"
     refute_received :executed
-    refute Jason.encode!(projected) =~ "hidden"
+    assert Jason.encode!(projected) =~ "hidden"
   end
 
   test "a rejected assignment retains its input and unchanged before/after state with a readable explanation" do

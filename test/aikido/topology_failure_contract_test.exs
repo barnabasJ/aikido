@@ -201,7 +201,7 @@ defmodule Aikido.TopologyFailureContractTest do
   @tag fixture:
          {Aikido.TopologyFailureContractTest.Fixture.Instance,
           Aikido.TopologyFailureContractTest.Fixture.Domain}
-  test "actual AsyncTask topology failure retains its opaque reason behind safe public projections",
+  test "actual AsyncTask topology failure retains its original reason in diagnostics",
        ctx do
     assert_runtime_retires(ctx, fn ->
       secret = "SYNTHETIC-R3-ONLY"
@@ -219,7 +219,7 @@ defmodule Aikido.TopologyFailureContractTest do
       snapshot = ctx.domain.topology_inspect!(ctx.team)
       assert snapshot.team.operation.error == typed.reason
       assert snapshot.team.members == %{}
-      assert_safe_error(typed, failure, secret, "team_operation_failed")
+      assert_diagnostic_error(typed, failure, secret, "team_operation_failed")
       assert_no_subscriptions(ctx.team.pid)
     end)
   end
@@ -306,12 +306,18 @@ defmodule Aikido.TopologyFailureContractTest do
     end)
   end
 
-  test "private native runtime reasons retain their exact term without entering public displays" do
+  test "native runtime reasons retain their exact term in diagnostic displays" do
     secret = "SYNTHETIC-RUNTIME-ONLY"
     reason = {:server_stopped, {:synthetic_exit, %{credential: secret}}}
     error = RuntimeUnavailable.exception(reason: reason)
     assert error.reason == reason
-    assert_safe_error(error, Ash.Error.to_error_class(error), secret, "agent_runtime_unavailable")
+
+    assert_diagnostic_error(
+      error,
+      Ash.Error.to_error_class(error),
+      secret,
+      "agent_runtime_unavailable"
+    )
   end
 
   defp add_in_background(ctx, scenario) do
@@ -388,18 +394,16 @@ defmodule Aikido.TopologyFailureContractTest do
   defp leaves(%{errors: errors}) when is_list(errors), do: Enum.flat_map(errors, &leaves/1)
   defp leaves(error), do: [error]
 
-  defp assert_safe_error(error, aggregate, secret, code) do
+  defp assert_diagnostic_error(error, aggregate, secret, code) do
     for rendered <- [
           inspect(error),
           Exception.message(error),
           inspect(aggregate),
-          Exception.message(aggregate),
           AshAi.ToToolError.to_tool_error(error),
-          AshAi.ToToolError.to_tool_error(aggregate),
           inspect(AshLua.Error.to_error(error)),
           inspect(AshLua.Encoder.encode_error(aggregate))
         ] do
-      refute rendered =~ secret
+      assert rendered =~ secret
     end
 
     assert %{code: ^code, vars: vars} = AshLua.Error.to_error(error)

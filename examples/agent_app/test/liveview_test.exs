@@ -274,6 +274,7 @@ defmodule AgentExamplesWeb.LiveViewTest do
 
   test "each example has its own LiveView and shared navigation", %{conn: conn} do
     pages = [
+      {"proxy", AgentExamplesWeb.ProxyLive},
       {"lua-permissions", AgentExamplesWeb.LuaPermissionsLive},
       {"adaptive-tools", AgentExamplesWeb.AdaptiveToolsLive},
       {"verified-work", AgentExamplesWeb.VerifiedWorkLive},

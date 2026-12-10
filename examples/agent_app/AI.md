@@ -222,3 +222,18 @@ The `/examples/hooks` briefing uses the same AshLua action bindings: its
 `analysis.text_stats` to the hook script. Each execution builds a fresh VM with
 the caller's actor, tenant and application context. The VM and caller credentials
 are not saved as hook configuration.
+
+## Native proxy and safe fallback
+
+Open `/examples/proxy` to run a single target or an explicit ordered route. The
+primary synthetic endpoint returns HTTP 429; the backup returns a native model
+response. The page subscribes to native ReqLLM request telemetry to show actual
+local HTTP statuses, detaches its handler when the run finishes, and includes the proxy and credential-reference source. No provider account,
+saved credential or live model is used. These are provider fixtures inside the
+demo app, not an HTTP proxy adapter.
+
+`AgentExamples.ProxyDemo.configuration/2` creates the typed configuration and
+`ProxyDemo.run/4` uses the standalone callable API. An ordinary AI agent selects
+the same configuration with `client: Aikido.AI.Proxy.Client, model: config`.
+See the [proxy guide](../../guides/ai-proxy.md) for fresh scoped OAuth resolution,
+reference-only checkpoints, budgets and stream commitment.

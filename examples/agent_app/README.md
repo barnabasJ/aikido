@@ -45,6 +45,13 @@ definitions, actions, directives, and supporting modules closed. The headers sho
 source paths; live updates preserve your open/closed choices.
 Each URL maps to its own LiveView module under `lib/agent_examples_web/live/`.
 
+Try `/examples/proxy` for one model target or explicit safe fallback using
+synthetic local providers. Observe HTTP 429 followed by 200 without a provider
+account, and inspect the credential-reference and production routing source.
+The rejection supplies `Retry-After: 30`, above the configurable five-second
+threshold, so a ready backup is preferred. Shorter waits retry the current model
+within the same request budget to preserve cache locality.
+
 Try `/examples/cron` to start and pause a clock sending real recurring signals.
 Try `/examples/verified-team` to delegate a background evidence check, observe the
 lead waiting without spending a continuation, then check and record the result. It composes existing Team assignments, blocking Todos and an
@@ -493,19 +500,20 @@ Selecting an event or interacting with its details pins that snapshot, including
 expanded tree nodes. **Live** returns to following new signals. Rows include a
 PID with a consistent hash-derived color; hover to see and copy its full agent ID.
 Directive details include all
-struct fields, subject to the same redaction and size limits as state.
+struct fields, subject to the same schema sensitivity and size limits as state.
 Native `sensitive? true` metadata redacts resource attributes, mounted slice state,
 nested resource values and routed signal/action arguments before history is
-recorded. Untyped maps and runtime context retain name-based filtering. Size
+recorded. Untyped maps preserve their values; field names alone do not trigger
+redaction. Applications own any additional display or export policy. Size
 limits truncate individual branches while preserving the expandable structure.
 Failed signals show the native error explanation, whether state changed, and
 links to their input and before/after snapshots. This processing result is
 separate from a process-exit notification; raw error details remain expandable.
 History survives a page reload while the
 preview process remains alive and resets for a new example run. Inspection is
-read-only: it never replays network calls or rewinds running agents. Structured
-credential fields and conversation contexts are redacted, executable values are
-omitted, and oversized values are explicitly truncated. It records future events;
+read-only: it never replays network calls or rewinds running agents. Explicitly
+sensitive schema fields are projected, executable values use display placeholders,
+and oversized values are explicitly truncated. It records future events;
 there is no reconstruction of events from before capture began.
 
 ### Playground scope during durable activation

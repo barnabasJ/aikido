@@ -10,10 +10,9 @@ defmodule Aikido.Inspector do
   synchronously after signal processing and directive dispatch. Return `{:ok,
   value}`, `{:error, reason}` or `:skip`. Project and redact private data here;
   the inspector never needs to retain raw agent state. Raised projections become
-  `{:error, {:selector_raised, exception_class, mfas}}`; thrown or exited
-  projections become `{:error, {:selector_failed, kind, mfas}}`. Frames contain
-  only `{module, function, arity}`. Exception payloads, reason values, arguments
-  and frame metadata are omitted.
+  `{:error, {:selector_raised, exception, stacktrace}}`; thrown or exited
+  projections become `{:error, {:selector_failed, kind, reason, stacktrace}}`. Original diagnostic values and native stack traces are retained; applications
+  own redaction of those diagnostics.
 
   The target receives `{:aikido_inspection, ref, %{sequence: count, entries:
   entries}}` batches, ordered by sequence within each batch. Concurrent producers
@@ -231,7 +230,7 @@ defmodule Aikido.Inspector do
   rescue
     exception -> Aikido.Selector.Failure.raised(exception, __STACKTRACE__)
   catch
-    kind, _reason -> Aikido.Selector.Failure.failed(kind, __STACKTRACE__)
+    kind, reason -> Aikido.Selector.Failure.failed(kind, reason, __STACKTRACE__)
   end
 
   defp flush(ref, delivered) do

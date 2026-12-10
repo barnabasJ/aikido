@@ -137,7 +137,7 @@ defmodule Aikido.Team.TaskDelivery do
     if AshAi.ToToolError.impl_for(error) do
       AshAi.ToToolError.to_tool_error(error)
     else
-      "Worker failed with #{inspect(error.__struct__)}. Inspect the worker's state and " <>
+      "Worker failed with #{inspect(error.__struct__)}: #{Exception.message(error)}. Inspect the worker's state and " <>
         "runtime logs before retrying; its effects may be incomplete."
     end
   end
@@ -147,8 +147,8 @@ defmodule Aikido.Team.TaskDelivery do
       "do not retry the same assignment without correcting its configuration."
   end
 
-  defp describe_task_result(%{status: :failed}) do
-    "The worker failed without a public error description. Inspect the task and " <>
+  defp describe_task_result(%{status: :failed, result: reason}) do
+    "The worker failed: #{inspect(reason)}. Inspect the task and " <>
       "worker state, correct the cause, and check completed effects before retrying."
   end
 

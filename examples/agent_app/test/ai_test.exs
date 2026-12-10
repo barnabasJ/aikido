@@ -175,14 +175,14 @@ defmodule AgentExamples.AITest do
 
     assert content =~ "429"
     assert content =~ "quota"
-    refute content =~ "private-provider-key"
+    assert content =~ "private-provider-key"
     refute content =~ "unknown_error"
     refute content =~ "unexpected error occurred"
 
     current = Agents.research_team_inspect!(team.id)
     assert [task] = Map.values(current.team.tasks)
     assert %Aikido.AiReact.Errors.ProviderRequestFailed{status: 429} = task.result
-    refute inspect(task.result) =~ "private-provider-key"
+    assert task.result.cause.response_body["error"]["message"] == "private-provider-key"
 
     {:ok, pid} = Aikido.Durable.lookup(Aikido.durable_supervisor_name(Aikido.Default), team.id)
 
@@ -202,7 +202,7 @@ defmodule AgentExamples.AITest do
     assert_receive {:aikido_subscription, ^subscription, %{result: {:ok, message}}}, 10_000
     assert message =~ "429"
     assert message =~ "quota"
-    refute message =~ "private-provider-key"
+    assert message =~ "private-provider-key"
     refute message =~ "unexpected error occurred"
   end
 

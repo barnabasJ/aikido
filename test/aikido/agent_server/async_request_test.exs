@@ -46,10 +46,10 @@ defmodule Aikido.AsyncRequestTest do
                raise "synthetic selector failure"
              end)
 
-    assert {:reply, {:error, {:selector_raised, RuntimeError, frames}}} =
+    assert {:reply, {:error, {:selector_raised, %RuntimeError{}, frames}}} =
              :gen_server.receive_response(request, 1_000)
 
-    assert Enum.all?(frames, &match?({_, _, arity} when is_integer(arity), &1))
+    assert Enum.all?(frames, &match?({_, _, _, metadata} when is_list(metadata), &1))
     assert {:ok, 2} = AgentServer.state(pid, &value/1)
   end
 

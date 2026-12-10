@@ -2,7 +2,7 @@ defmodule AikidoTest.Inspector.HistoryTest do
   use ExUnit.Case, async: true
   alias Aikido.Inspector.History
 
-  test "known credential and runtime keys are redacted without name heuristics" do
+  test "field names do not impose framework redaction" do
     private = [
       "apiKey",
       "API_KEY",
@@ -52,7 +52,7 @@ defmodule AikidoTest.Inspector.HistoryTest do
     ]
 
     for name <- private do
-      assert History.project_state(%{name => "private value"}) == %{name => "[redacted]"}
+      assert History.project_state(%{name => "private value"}) == %{name => "private value"}
     end
 
     for name <- public do
@@ -69,7 +69,7 @@ defmodule AikidoTest.Inspector.HistoryTest do
       })
 
     assert projected["settings"] == %{}
-    assert projected["nested"] == %{"visible" => "retained", "secret" => "[redacted]"}
+    assert projected["nested"] == %{"visible" => "retained", "secret" => "private"}
     assert projected["samples"] == Enum.to_list(1..30) ++ ["[list truncated]"]
   end
 

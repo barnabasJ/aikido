@@ -38,7 +38,7 @@ defmodule Aikido.AiReact.Actions.HandoffCompleted do
         |> Map.put(:handoff_response, response_classification(data.turn, turn))
 
       with {:ok, document} <- extract_handoff_document(turn),
-           replacement = replace_conversation(state, document),
+           replacement = replace_conversation(state, document, data.turn),
            :ok <- check_context_capacity(replacement) do
         replacement
         |> record_handoff(state, data.handoff_id, document)
@@ -84,7 +84,8 @@ defmodule Aikido.AiReact.Actions.HandoffCompleted do
       finish_reason: turn.finish_reason,
       text_bytes: byte_size(turn.text),
       tool_call_count: length(turn.tool_calls),
-      model: response.model && String.slice(response.model, 0, 256)
+      model: response.model && String.slice(response.model, 0, 256),
+      cause: Map.get(response.provider_meta || %{}, "error")
     }
     |> Map.merge(response_error_classification(response))
   end
@@ -105,7 +106,7 @@ defmodule Aikido.AiReact.Actions.HandoffCompleted do
 
   defp response_error_classification(_response), do: %{}
 
-  defp replace_conversation(state, document) do
+  defp replace_conversation(state, document, response) do
     system = Enum.filter(state.context.messages, &(&1.role == :system))
 
     # The takeover is an EXPLICIT accepted entry (never a context construction
@@ -121,6 +122,15 @@ defmodule Aikido.AiReact.Actions.HandoffCompleted do
 
       Continue from the next action.\
       """)
+
+    takeover =
+      case Aikido.AI.Proxy.Provenance.get(response) do
+        nil ->
+          takeover
+
+        provenance ->
+          %{takeover | metadata: Map.put(takeover.metadata, :aikido_proxy, provenance)}
+      end
 
     carry = state.opening_messages ++ state.queued_messages
 
