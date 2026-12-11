@@ -4,7 +4,7 @@ Define your public API on an Ash domain. Agents are Ash resources extended by
 `Aikido.Agent.Extension`; slices are embedded Ash resources with `Aikido.Slice.Extension`;
 teams are agent resources with `Aikido.Team.Extension`.
 
-The project requires Ash 3.37.2 or later in the 3.x series. Configure Ash's required string length
+The project requires Ash 3.40.1 or later in the 3.x series. Configure Ash's required string length
 behavior in your application's `config/config.exs`:
 
 ```elixir
