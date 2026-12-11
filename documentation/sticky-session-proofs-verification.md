@@ -95,6 +95,19 @@ Final local verification uses Elixir 1.19.5 / OTP 28.5.0.4, pinned Lynx
 - The ID conversion defect was reproduced before its fix and the exact-ID tests
   and strengthened proofs pass afterward: `/tmp/aikido-sticky-identity-{red,green}.log`.
 
+The initial published head `f1dac15c` passed all tests/laws on Elixir 1.20, but
+Elixir 1.19 CI hit an existing native HTTP fixture's 5-second observer limit while
+the fixture allowed its request 10 seconds. A fresh-VM probe completed in 4,698ms,
+close to that observer limit. The fixture now observes completed or failed terminal
+state for up to 15 seconds and asserts completion with the original cause on
+failure. Production request deadlines/retries remain unchanged. The full fixture
+module passes 10 tests; the complete package rerun using the exact CI seed
+`712099` passes 25 law groups, 5 properties and 1,590 tests, zero failures
+(`/tmp/aikido-sticky-ci-seed-tests.log`). Repeated quality passes
+(`/tmp/aikido-sticky-fixture-quality.log`). All production/proof inputs are unchanged
+by this test-only correction; the earlier coverage/docs/demo results still apply.
+Failed initial CI: https://github.com/barnabasJ/aikido/actions/runs/48769097522 .
+
 Required exact-head GitHub compatibility and all-nine-mutation proof CI are
 separate immutable publication receipts. No pending remote check is claimed green
 by these local results.

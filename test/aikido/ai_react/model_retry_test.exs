@@ -614,7 +614,16 @@ defmodule Aikido.ModelRetryTest do
         options: %{model_timeout_ms: 10_000, model_max_retries: 0}
       )
 
-    state = await_state(ctx.owner, &(&1.ai.status == :completed && terminal?(&1.ai)))
+    state =
+      await_state(
+        ctx.owner,
+        &(&1.ai.status in [:completed, :failed] && terminal?(&1.ai)),
+        15_000
+      )
+
+    assert state.ai.status == :completed,
+           "Native buffered request ended as #{inspect(state.ai.status)}: #{inspect(state.ai.error)}"
+
     assert state.ai.result == "observed native response"
     assert [%{absolute_deadline_at: ^deadline} = attempt] = state.ai.model_attempts
     refute Map.has_key?(attempt, :status)
@@ -710,11 +719,11 @@ defmodule Aikido.ModelRetryTest do
     )
   end
 
-  defp await_state(owner, predicate) do
+  defp await_state(owner, predicate, timeout \\ 5_000) do
     await_state_value(
       owner,
       fn runtime -> if predicate.(runtime.agent.state), do: runtime.agent.state end,
-      timeout: 5_000
+      timeout: timeout
     )
   end
 
