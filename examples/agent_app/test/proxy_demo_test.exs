@@ -44,5 +44,23 @@ defmodule AgentExamples.ProxyDemoTest do
     assert_receive {:response_status, 200}
     refute_receive {:response_status, _}
     assert %Aikido.AI.Proxy.Affinity{} = Aikido.AI.Proxy.Affinity.from_response(response)
+
+    config = AgentExamples.ProxyDemo.configuration(base, "weighted")
+    session = "explicit-weighted-targets"
+    assert {:ok, _, key} = Aikido.AI.Proxy.Affinity.plan(config, session, nil, [])
+
+    for target <- config.targets do
+      affinity = Aikido.AI.Proxy.Affinity.new!(key: key, target_id: Atom.to_string(target.id))
+
+      assert {:ok, response} =
+               Aikido.AI.Proxy.generate_text(config, "Exercise each configured weighted target.",
+                 session_key: session,
+                 affinity: affinity,
+                 scope: %{actor: %{id: "proxy-demo-test"}, tenant: "playground"}
+               )
+
+      assert %{target_id: id} = Aikido.AI.Proxy.Provenance.get(response)
+      assert id == target.id
+    end
   end
 end

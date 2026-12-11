@@ -7,6 +7,8 @@
   in reusable pure operations and require four additional proof mutations.
   Preserve exact atom target names in affinity strings, including empty and
   whitespace-bearing IDs, through native casting and JSON round trips.
+  Authorize both configured weighted targets in the synthetic playground resolver
+  and deterministically exercise each target over local HTTP.
 
 - Add opt-in weighted sticky sessions to the native model proxy. Assign new
   sessions by relative target weights, retain successful fallback targets across

@@ -108,6 +108,19 @@ module passes 10 tests; the complete package rerun using the exact CI seed
 by this test-only correction; the earlier coverage/docs/demo results still apply.
 Failed initial CI: https://github.com/barnabasJ/aikido/actions/runs/48769097522 .
 
+The replacement `3bc0c5d1` passed both full package suites, quality and docs, but
+its demo run exposed an omitted synthetic credential target: `:fast` was configured
+for weighted routing but absent from the demo resolver's authorized ID list. The
+port-dependent selection could choose the backup and hide that defect. The resolver
+now includes `:fast`; the real-socket test additionally pins and exercises each
+configured weighted target, independently of the hash selection. The strengthened
+case reproduced `:resolver_failed` / `:unauthorized` before the fix. All 182 demo
+tests then pass with exact CI seed `452214` and the CI default eight cases
+(`/tmp/aikido-sticky-demo-both-targets-{red,green}.log`); repeated quality passes
+(`/tmp/aikido-sticky-demo-fix-quality.log`). Production library and proof code are
+unchanged by this example-only correction. Failed replacement CI:
+https://github.com/barnabasJ/aikido/actions/runs/48771331990 .
+
 Required exact-head GitHub compatibility and all-nine-mutation proof CI are
 separate immutable publication receipts. No pending remote check is claimed green
 by these local results.

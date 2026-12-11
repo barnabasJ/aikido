@@ -4,7 +4,7 @@ defmodule AgentExamples.ProxyDemo.Credentials do
 
   @impl true
   def resolve(%{id: id}, %{actor: %{id: owner}, tenant: "playground"}, _controls)
-      when id in [:primary, :backup] and is_binary(owner) do
+      when id in [:primary, :backup, :fast] and is_binary(owner) do
     {:ok, [api_key: "synthetic-playground-#{id}"]}
   end
 
