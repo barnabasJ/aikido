@@ -78,6 +78,7 @@ Sole exception: middleware may stage `ctx.agent` for I/O purposes. The state/eff
   configured terminal repeat limit stays independent.
 
 ## Native Model Proxy
+- Set `policy: %{routing: :weighted_sticky}` for weighted session assignment; set target weights and a stable session key. Native agents retain successful affinity in their slice state, including after safe fallback and restoration. Standalone callers persist and pass `Aikido.AI.Proxy.Affinity.from_response/1`. Weight zero excludes new assignment but permits existing affinity and safe fallback. A new configuration revision explicitly rebinds sessions; authorization is always freshly resolved.
 - Use `client: Aikido.AI.Proxy.Client` with a typed `Aikido.AI.Proxy.Config` in the existing model slot. Agent configuration retains credential resolver modules and non-secret references only.
 - Resolve authentication per selected native provider call under current native scope. The host owns credential storage, OAuth refresh coordination and authorization; never put tokens or anonymous resolvers in configuration, signals, descriptors or snapshots.
 - The proxy owns the target-call reservation budget and original cutoff. Do not configure independent outer or transport retries. Safe proxy fallback stops for authentication, invalid requests, uncertain acceptance and committed output. Native WebSocket transport negotiation stays within one provider call and its original deadline.

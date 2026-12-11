@@ -33,6 +33,7 @@ defmodule Aikido.AiReact.Actions.ToolsReady do
         |> Map.put(:prepared_tools, input.arguments.prepared_tools)
 
       directive = %LLMCall{
+        proxy_affinity: Map.get(state, :proxy_affinity),
         deadline_at: Map.get(state, :deadline_at),
         options: state.options,
         iteration: state.iteration + 1,

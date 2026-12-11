@@ -32,6 +32,7 @@ defmodule Aikido.AiReact.Actions.LlmTurn do
       turn = ReqLLM.Response.classify(response)
 
       state
+      |> Aikido.AI.Proxy.Affinity.adopt(response)
       |> accumulate_usage(response)
       |> record_response_content(turn)
       |> append_model_message(response)

@@ -213,7 +213,9 @@ and configuration validation.
 ## Native model routing
 
 Use `Aikido.AI.Proxy.Client` with a typed proxy configuration in the existing
-model slot for one target or ordered safe fallback. Credentials resolve per
+model slot for one target, ordered safe fallback or weighted sticky sessions.
+Weights distribute new sessions; successful targets remain pinned across turns
+and restoration. Credentials resolve per
 attempt under current scope. Short rate-limit waits retain the current model;
 waits above the configurable five-second threshold prefer an eligible fallback.
 One budget and deadline bound the request. Native responses retain producing-model

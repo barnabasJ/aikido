@@ -1,5 +1,5 @@
 defmodule AgentExamplesWeb.ProxyLive do
-  @moduledoc "Try one target or ordered safe fallback with synthetic local providers."
+  @moduledoc "Try ordered fallback or weighted sticky sessions with synthetic local providers."
   use Phoenix.LiveView, layout: false
   import AgentExamplesWeb.Components, only: [shell: 1, flow: 1]
   import AgentExamplesWeb.Components.SourceDefinitions, only: [source_definitions: 1]
@@ -22,7 +22,8 @@ defmodule AgentExamplesWeb.ProxyLive do
      )}
   end
 
-  def handle_event("start", %{"mode" => mode}, socket) when mode in ["single", "fallback"] do
+  def handle_event("start", %{"mode" => mode}, socket)
+      when mode in ["single", "fallback", "weighted"] do
     observer = self()
     owner = socket.assigns.owner
     port = AgentExamplesWeb.Endpoint.config(:http)[:port]
@@ -78,6 +79,9 @@ defmodule AgentExamplesWeb.ProxyLive do
             <option value="fallback" selected={@mode == "fallback"}>
               Ordered fallback — primary returns 429, backup succeeds
             </option>
+            <option value="weighted" selected={@mode == "weighted"}>
+              Weighted sticky session — two calls keep the same target (1:3 weights)
+            </option>
           </select>
           <button type="submit" disabled={@running}>{if @running,
             do: "Running…",
@@ -90,7 +94,7 @@ defmodule AgentExamplesWeb.ProxyLive do
         </p>
         <p :if={@error} role="alert">{@error}</p>
         <p class="muted">
-          The proxy resolves the selected credential before each attempt. The primary requests a 30-second wait, above the five-second threshold, so a ready backup is preferred. Shorter waits retain the current model. A single budget and deadline cover the route. Authentication and uncertain failures stop.
+          Weighted sessions assign new conversations by relative weights and retain their successful target across calls. The proxy resolves the selected credential before each attempt. The primary requests a 30-second wait, above the five-second threshold, so a ready backup is preferred. Shorter waits retain the current model. A single budget and deadline cover the route. Authentication and uncertain failures stop.
         </p>
       </section>
       <.source_definitions definitions={@definitions} />

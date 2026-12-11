@@ -428,6 +428,12 @@ subset of native ReqLLM features; it must not force lossy native contracts now.
 
 ## Follow-up routing algorithms after the first integration handoff
 
+The user subsequently authorized implementing weighted sticky sessions independently
+while Makewright integration waits. The accepted consumer baseline stays frozen at
+`4b652d9b` plus ReqLLM `78ee402f`; this work does not change consumer adoption.
+Weighted stickiness is the active supplier follow-up. Round-robin and automatic
+cost/latency policies remain deferred.
+
 The user requested weighted routing, round-robin and automatic cost/latency-based
 selection as follow-up work, explicitly after handing the first version's current
 single-target/ordered-safe-fallback algorithm to integration. Do not expand the
@@ -569,7 +575,7 @@ reservations for the current target are now permitted for known rate-limit
 rejections, within the same finite budget/deadline. Ordered fallback must not
 return to earlier targets after advancing. Adapt the actual pure core, general
 Lynx sequence proofs, property tests, local socket counts and demo to this rule.
-Weighted/sticky assignment and cost/latency policies remain post-handoff work.
+Weighted/sticky assignment is now an independently authorized follow-up; cost/latency policies remain deferred. The accepted first-release consumer pin remains frozen until its owner adopts a successor.
 
 Native integration should use Proxy.Client directly and reuse Makewright's scoped
 credential preparation/refresh authority inside its attempt resolver. Avoid a

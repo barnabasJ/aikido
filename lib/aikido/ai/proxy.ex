@@ -17,7 +17,9 @@ defmodule Aikido.AI.Proxy do
     scope: [type: :any, default: %{}],
     deadline_at: [type: :integer],
     instance: [type: :atom, default: Aikido.Default],
-    inline_credentials: [type: :map, default: %{}]
+    inline_credentials: [type: :map, default: %{}],
+    session_key: [type: :string],
+    affinity: [type: :any]
   ]
 
   @doc "Generate one native text response under one request budget."
@@ -60,8 +62,16 @@ defmodule Aikido.AI.Proxy do
              controls[:deadline_at] || started_at + config.policy.timeout_ms
            ),
          {:ok, context} <- ReqLLM.Context.normalize(messages, generation),
-         {:ok, config} <-
-           Aikido.AI.Proxy.RequestCompatibility.prepare(config, context, generation) do
+         {:ok, request_config} <-
+           Aikido.AI.Proxy.RequestCompatibility.prepare(config, context, generation),
+         {:ok, target_order, affinity_key} <-
+           Aikido.AI.Proxy.Affinity.plan(
+             config,
+             controls[:session_key],
+             controls[:affinity],
+             request_config.required_capabilities
+           ) do
+      config = request_config
       scope = scope_options(controls[:scope])
 
       tracers =
@@ -81,7 +91,7 @@ defmodule Aikido.AI.Proxy do
           mode: mode
         })
 
-        run(config, context, generation, controls, mode)
+        run(config, context, generation, controls, mode, target_order, affinity_key)
       end
     else
       {:error, %Spark.Options.ValidationError{}} ->
@@ -89,6 +99,9 @@ defmodule Aikido.AI.Proxy do
 
       false ->
         {:error, Aikido.AI.Proxy.Errors.Configuration.exception(reason: :invalid_options)}
+
+      {:error, reason} when is_atom(reason) ->
+        {:error, Aikido.AI.Proxy.Errors.Configuration.exception(reason: reason)}
 
       error ->
         error
@@ -113,7 +126,7 @@ defmodule Aikido.AI.Proxy do
     end
   end
 
-  defp run(config, messages, generation, controls, mode) do
+  defp run(config, messages, generation, controls, mode, target_order, affinity_key) do
     now = System.system_time(:millisecond)
 
     deadline =
@@ -140,7 +153,14 @@ defmodule Aikido.AI.Proxy do
                config: config,
                request: %{
                  Routing.initial(config, id, deadline)
-                 | correlation: controls[:correlation]
+                 | remaining_targets: target_order,
+                   correlation:
+                     controls[:correlation]
+                     |> then(fn correlation ->
+                       if affinity_key,
+                         do: Map.put(correlation, :affinity_key, affinity_key),
+                         else: correlation
+                     end)
                }
              },
              scope

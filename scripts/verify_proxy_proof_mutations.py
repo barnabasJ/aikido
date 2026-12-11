@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that production proxy laws reject four unsafe source mutations.
+"""Check that production proxy laws reject unsafe production source mutations.
 
 Run in an idle checkout. Originals are restored byte-for-byte, including when a
 verification fails. Logs distinguish a named proof failure from missing tooling.
@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LOGS = ROOT / "tmp" / "proxy-proof-mutations"
 ROUTING = Path("lib/aikido/ai/proxy/routing.ex")
 FAILURE = Path("lib/aikido/ai/proxy/failure.ex")
+WEIGHTED = Path("lib/aikido/ai/proxy/weighted.ex")
 COMMAND = ["mix", "test", "test/aikido/ai/proxy/laws", "--only", "laws", "--max-cases", "1"]
 
 
@@ -25,6 +26,9 @@ def replace_once(source, old, new):
 
 
 MUTATIONS = [
+    ("weighted_boundary", WEIGHTED,
+     [("ticket < weight,", "ticket <= weight,")],
+     "consuming_an_interval_preserves_the_remaining_ticket"),
     ("wrong_order", ROUTING,
      [("do: {:ok, id}, else: select(rest, now)", "do: select(rest, now), else: select(rest, now)")],
      "selection_is_first_eligible"),
@@ -44,7 +48,7 @@ MUTATIONS = [
 
 def main():
     LOGS.mkdir(parents=True, exist_ok=True)
-    originals = {path: (ROOT / path).read_bytes() for path in [ROUTING, FAILURE]}
+    originals = {path: (ROOT / path).read_bytes() for path in [ROUTING, FAILURE, WEIGHTED]}
     records = []
     environment = dict(os.environ, MIX_ENV="test", LYNX_CACHE="0")
     try:

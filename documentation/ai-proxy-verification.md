@@ -31,6 +31,10 @@ The subsequent dependency-only security reconciliation and its native Ash input
 validation qualification are recorded in
 [dependency security verification](dependency-security-2026-12-11.md).
 
+The independent weighted-sticky follow-up has its own
+[verification record](weighted-sticky-routing-verification.md); it does not
+automatically change the accepted Makewright integration baseline.
+
 ## Source and dependencies
 
 Implementation: `codex/ai-proxy`, worktree

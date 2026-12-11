@@ -29,6 +29,10 @@ defmodule Aikido.AiReact.Slice do
     description "Embedded ReAct conversation state and native signal reducers."
 
     schema do
+      attribute :proxy_affinity, Aikido.AI.Proxy.Affinity do
+        description "Persisted weighted session target binding, retained independently of conversation compaction."
+      end
+
       attribute :model_attempts, {:array, Aikido.AiReact.Types.ModelAttempt} do
         description "Latest 32 model attempts for this run, including wire counts, retry delays and cleanup facts; no provider content."
         default []
@@ -393,6 +397,11 @@ defmodule Aikido.AiReact.Slice do
     end
 
     config_schema do
+      attribute :proxy_affinity, Aikido.AI.Proxy.Affinity do
+        description "Optional persisted session binding when starting a new agent identity for an existing thread."
+        public? true
+      end
+
       attribute :options, Aikido.AiReact.Options do
         description "Default execution limits, delivery controls and completion policy for mounted agents."
         public? true

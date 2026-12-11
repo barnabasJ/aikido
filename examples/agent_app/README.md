@@ -536,3 +536,8 @@ Tokens expire after 30 days; changing the endpoint signing secret invalidates
 existing tokens. Individual credential revocation is not implemented. Production
 applications should authenticate their own execution credential and resolve current
 permissions through their own configured durable scope adapter.
+
+The `/examples/proxy` playground also offers weighted sticky sessions: two local
+healthy targets have relative weights 1:3. It makes two requests with one browser
+session identity and carries the first successful affinity into the second call.
+All credentials and responses are synthetic; no provider account is required.

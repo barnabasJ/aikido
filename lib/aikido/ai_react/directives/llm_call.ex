@@ -23,6 +23,10 @@ defmodule Aikido.AiReact.Directives.LLMCall do
   require Ash.Tracer
 
   typed_struct do
+    field :proxy_affinity, Aikido.AI.Proxy.Affinity do
+      description "Non-secret session affinity supplied by the owning reducer."
+    end
+
     field :mode, Aikido.AiReact.Types.RequestMode do
       description "Whether this request performs a normal turn, a handoff summary or a resumed turn."
       default :normal
@@ -106,6 +110,8 @@ defmodule Aikido.AiReact.Directives.LLMCall do
               )
           ),
         proxy_controls: [
+          session_key: state.id,
+          affinity: directive.proxy_affinity,
           scope: Map.new(Aikido.AiReact.ModelPreparation.receiver_scope(state)),
           instance: state.aikido,
           correlation: %{

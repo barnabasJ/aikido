@@ -155,7 +155,8 @@ Fallback targets follow configured order. A known rate-limit rejection may
 reinsert the current target for a bounded retry. The default budget is three
 reservations; waiting itself consumes no reservation. Running out of eligible
 targets is explicit even if unused budget remains. Each new request starts in
-configured order; session/thread affinity across requests is subsequent work.
+configured order by default. Weighted sticky sessions choose an initial target by
+weight and retain the actual successful target across requests.
 
 The earlier of `Policy.timeout_ms` and runtime `deadline_at` (Unix milliseconds)
 bounds normalization, resolution, capacity waits, provider setup and consumption.
@@ -333,3 +334,65 @@ content scanning of arbitrary provider errors: diagnostic causes can contain
 provider-returned payloads. Conversational failures and handoff diagnostics retain
 those values under their normal signal, history and checkpoint contracts.
 See the repository's diagnostic policy audit for the existing-code inventory.
+
+
+## Weighted sticky sessions
+
+Set `policy: %{routing: :weighted_sticky}` and give targets nonnegative integer
+`weight` values (default 1, maximum 1,000,000). Weights describe the share of **new
+sessions**, not the share of individual turns. Initial assignment is deterministic:
+a SHA-256 digest of the non-secret session key and configured route maps to an
+integer ticket in the eligible targets' cumulative weight intervals. The ticket
+selector is pure, with production Lynx interval laws. The hash is a deterministic
+allocation mechanism, not a proof of uniformly distributed or adversary-resistant
+application session keys. Finite samples approximate relative weights.
+
+```elixir
+config = Aikido.AI.Proxy.Config.new!(%{
+  id: "fast-v2",
+  targets: [Map.put(primary, :weight, 1), Map.put(backup, :weight, 3)],
+  policy: %{routing: :weighted_sticky}
+})
+
+{:ok, response} = Aikido.AI.Proxy.generate_text(config, messages,
+  session_key: "organization-42/thread-7")
+affinity = Aikido.AI.Proxy.Affinity.from_response(response)
+{:ok, next} = Aikido.AI.Proxy.generate_text(config, next_messages,
+  session_key: "organization-42/thread-7", affinity: affinity)
+```
+
+Persist that affinity with the conversation and supply it on subsequent calls,
+including after a permitted fallback. It contains only an opaque configuration/
+session digest and the selected target ID, and supports a JSON round trip.
+It grants no authorization: every native call resolves fresh credentials under
+current scope. Apply returned bindings in conversation order; the proxy does not
+coordinate concurrent callers or own a shared session store.
+
+Native AI agents automatically use their stable agent identity as the session key
+and adopt successful affinity through their model-result actions. The binding is
+saved separately from history, so tool turns, context replacement, compaction,
+handoff and durable restoration retain it. To bind different agent identities to
+an application thread, set `policy.session_key` to its stable non-secret identity;
+that configured key takes precedence over the runtime default. When creating a new
+agent identity from externally persisted conversation data, also supply its saved
+binding as `ai: %{proxy_affinity: affinity, ...}` in the startup configuration.
+Importing history alone is not an affinity transfer.
+
+Only enabled, capability-compatible targets receive new assignments. Weight zero
+prevents initial assignment, but does not evict an existing eligible binding or
+remove that target from safe fallback. All-zero pools cannot assign a new session.
+Weights may change without moving existing bindings while the configuration ID
+and all other route data remain stable. Changing the revision, model, credential
+reference, endpoint, capability declaration or other configuration data invalidates
+the old binding. A new revision/session key is an explicit rebalance. Authorization
+failure stops normally; applications revoke or replace routes through their own
+authority and revision policy, rather than silently switching credentials.
+
+The selected target is tried first; the other targets retain their configured
+fallback order. Short rate limits retain it under the same five-second rule;
+long limits may use eligible safe fallback. A successful fallback becomes the
+session's next target. Budgets, original deadlines, commitment, ambiguous-response
+safety and native stream cancellation are unchanged. No cross-request cooldown or
+quota coordination is added, and stickiness does not promise provider cache hits
+or connection reuse beyond native SDK support. The `/examples/proxy` playground
+includes a weighted two-call session using synthetic providers.

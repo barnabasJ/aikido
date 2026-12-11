@@ -3,6 +3,17 @@ defmodule Aikido.AI.Proxy.Policy do
   use Ash.TypedStruct
 
   typed_struct do
+    field :session_key, :string do
+      description "Optional stable application session/thread identity; otherwise callers supply a session key and native agents use their identity."
+      constraints min_length: 1
+    end
+
+    field :routing, Aikido.AI.Proxy.Types.Routing do
+      description "Ordered selection or weighted assignment retained by a session affinity."
+      default :ordered
+      allow_nil? false
+    end
+
     field :max_attempts, :integer do
       description "Maximum reservations including failed credential preparation."
       default 3

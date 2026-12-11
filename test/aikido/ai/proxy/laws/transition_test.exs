@@ -249,7 +249,7 @@ defmodule Aikido.AI.Proxy.TransitionLawsTest do
       set_option maxHeartbeats 4000000 in
       cases budget <;> simp [«initial_budget_is_conserved:requires/1»] at requires
       rename_i n
-      simp (config := { maxSteps := 1000000 }) [Erlang.erlang.«=:=/2», Erlang.erlang.«==/2», lynx_literal_xfz4psk2, Erlang.maps.«update/3», Lynx.Term.mapPut, Lynx.Term.getMapKeys, «initial_budget_is_conserved:ensures/1», «first_reservation_conserves_budget/1»,
+      simp (config := { maxSteps := 1000000 }) [Erlang.erlang.«=:=/2», Erlang.erlang.«==/2», lynx_literal_n3neq3kd, Erlang.maps.«update/3», Lynx.Term.mapPut, Lynx.Term.getMapKeys, «initial_budget_is_conserved:ensures/1», «first_reservation_conserves_budget/1»,
         «configuration/1», Elixir.Aikido.AI.Proxy.Routing.«initial/3»,
         Elixir.Aikido.AI.Proxy.Config.«identity/1», Elixir.Aikido.AI.Proxy.Routing.«target_ids/1»,
         Elixir.Aikido.AI.Proxy.Routing.«transition/4», Elixir.Aikido.AI.Proxy.Routing.«do_transition/4»,

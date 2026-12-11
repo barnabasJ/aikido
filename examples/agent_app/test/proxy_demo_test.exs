@@ -10,6 +10,7 @@ defmodule AgentExamples.ProxyDemoTest do
     assert has_element?(view, "#start-form")
     assert has_element?(view, "option[value=single]")
     assert has_element?(view, "option[value=fallback]")
+    assert has_element?(view, "option[value=weighted]")
     assert html =~ "No provider account is needed"
     assert html =~ "AgentExamples.ProxyDemo"
     assert has_element?(view, "#definitions")
@@ -35,5 +36,13 @@ defmodule AgentExamples.ProxyDemoTest do
     assert {:ok, _} = AgentExamples.ProxyDemo.run(base, "single", "proxy-demo-test", observe)
     assert_receive {:response_status, 200}
     refute_receive {:response_status, _}
+
+    assert {:ok, response} =
+             AgentExamples.ProxyDemo.run(base, "weighted", "proxy-demo-test", observe)
+
+    assert_receive {:response_status, 200}
+    assert_receive {:response_status, 200}
+    refute_receive {:response_status, _}
+    assert %Aikido.AI.Proxy.Affinity{} = Aikido.AI.Proxy.Affinity.from_response(response)
   end
 end

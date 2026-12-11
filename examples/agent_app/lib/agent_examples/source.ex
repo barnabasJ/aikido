@@ -149,7 +149,13 @@ defmodule AgentExamples.Source do
     )
   end
 
-  defp supporting_modules("proxy"), do: [AgentExamples.ProxyDemo, Aikido.AI.Proxy]
+  defp supporting_modules("proxy"),
+    do: [
+      AgentExamples.ProxyDemo,
+      Aikido.AI.Proxy,
+      Aikido.AI.Proxy.Affinity,
+      Aikido.AI.Proxy.Weighted
+    ]
 
   defp supporting_modules(slug) when slug in ["adaptive-tools", "verified-work", "resilience"],
     do: [AgentExamples.Scenarios, Aikido.Todo]

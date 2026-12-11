@@ -9,7 +9,7 @@ defmodule AgentExamples.Catalog do
       kind: :proxy,
       tools: [],
       description:
-        "Route a native model request through one target or ordered fallback with fresh credential references.",
+        "Route native model requests through ordered fallback or a weighted sticky session with fresh credential references.",
       detail:
         "The primary fixture returns a replay-safe 429. The configured backup responds over real local HTTP; no live provider or saved credential is used.",
       flow: [

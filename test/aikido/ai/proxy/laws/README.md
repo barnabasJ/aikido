@@ -94,3 +94,25 @@ and only the five recognized protocol capacity codes permit replay. These laws
 use arbitrary native terms for classification and code inputs. The socket tests
 connect those pure classifications to native HTTP/WebSocket terminal facts,
 including accepted wire events that produce no public chunk.
+
+
+## Weighted sticky selection
+
+The weighted law group translates actual production `Weighted.choose/2` and
+loads `weighted_lean/AikidoProxyWeightedProof.lean` as a required postlude. Its
+finite-pool theorem proves defined results and positive configured membership
+for arbitrary finite pool length, nonnegative integer weights and nonnegative
+tickets. Every in-range ticket selects a positive configured member; zero
+weights cannot win. Separate interval laws prove head selection,
+recursive ticket consumption and exhaustion. The recursive DSL law assumes an
+observed tail result; the unbounded postlude establishes definedness independently,
+so that premise does not assume the overall selector is correct. Executable
+witnesses cover zero weights, first/last interval positions and exhaustion.
+
+The existing routing/transition laws still cover budgets, cooldowns, commitment,
+deadlines, replay and configured membership for the resulting request-local
+order. The hash-to-ticket adapter is deterministic, with generated distribution
+checks; these proofs do not establish SHA-256 uniformity or exact finite-session
+ratios. Affinity lifecycle and authorization invalidation have generated/real
+socket and durable-restore regressions. The mutation script additionally changes
+the weighted interval boundary and requires a named production-law failure.

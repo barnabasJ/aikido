@@ -669,4 +669,116 @@ defmodule Aikido.AI.Proxy.AgentTest do
     Task.await(primary_task)
     Task.await(backup_task)
   end
+
+  test "weighted fallback remains sticky through context replacement and durable restoration" do
+    rejected = Jason.encode!(%{error: %{type: "rate_limit_error", message: "synthetic limit"}})
+
+    for streaming? <- [false, true] do
+      body = if streaming?, do: streaming_body(), else: success_body()
+      content_type = if streaming?, do: "text/event-stream", else: "application/json"
+
+      {url, socket} =
+        server_responses(
+          [{429, rejected}, {200, body}, {200, body}, {200, body}],
+          "30",
+          content_type
+        )
+
+      :ets.insert(:aikido_proxy_test_credentials, {"standby", self(), "synthetic-standby-before"})
+      [primary] = configuration(url).targets
+
+      config = %{
+        targets: [
+          Map.put(primary, :weight, 1),
+          %{
+            primary
+            | id: :b,
+              model: "openai:gpt-4o",
+              credentials: %{resolver: Resolver, reference: %{id: "standby"}}
+          }
+          |> Map.put(:weight, 0)
+        ],
+        policy: %{routing: :weighted_sticky, session_key: "application-thread"}
+      }
+
+      scope = [actor: %{id: "session-owner"}, tenant: "organization"]
+
+      assert {:ok, agent} =
+               command(
+                 :start,
+                 %{
+                   id: unique_id(),
+                   ai: %{model: config, client: Proxy.Client, options: %{streaming: streaming?}}
+                 },
+                 scope
+               )
+
+      assert {:ok, "done"} = Aikido.AI.ask_sync(agent.pid, "first", scope)
+      assert_receive {:wire_request, primary_request}
+      assert primary_request =~ "Bearer synthetic-before"
+      assert_receive {:wire_request, fallback_request}
+      assert fallback_request =~ "Bearer synthetic-standby-before"
+      assert fallback_request =~ ~s("model":"gpt-4o")
+
+      assert {:ok, affinity} =
+               Aikido.AgentServer.state(agent.pid, fn runtime ->
+                 {:ok, runtime.agent.state.ai.proxy_affinity}
+               end)
+
+      assert %Proxy.Affinity{target_id: "b"} = affinity
+
+      assert {:ok, %{status: :processed}} =
+               command(:replace_context, %{agent: agent, messages: []}, scope)
+
+      assert {:ok, []} =
+               Aikido.AgentServer.state(agent.pid, fn runtime ->
+                 {:ok, runtime.agent.state.ai.context.messages}
+               end)
+
+      assert {:ok, _} = command(:stop, %{agent: agent}, scope)
+      :ets.insert(:aikido_proxy_test_credentials, {"standby", self(), "synthetic-standby-after"})
+      assert {:ok, restored} = command(:start, %{id: agent.id}, scope)
+
+      assert {:ok, ^affinity} =
+               Aikido.AgentServer.state(restored.pid, fn runtime ->
+                 {:ok, runtime.agent.state.ai.proxy_affinity}
+               end)
+
+      refute_receive {:wire_request, _}
+      assert {:ok, "done"} = Aikido.AI.ask_sync(restored.pid, "second", scope)
+      assert_receive {:wire_request, request}
+      assert request =~ "Bearer synthetic-standby-after"
+      assert request =~ ~s("model":"gpt-4o")
+
+      assert {:ok, %{target_id: :b, initial_target_id: :b, attempt: 1, fallback?: false}} =
+               Aikido.AgentServer.state(restored.pid, fn runtime ->
+                 {:ok, List.last(runtime.agent.state.ai.context.messages).metadata.aikido_proxy}
+               end)
+
+      assert {:ok, _} = command(:stop, %{agent: restored}, scope)
+      imported = affinity |> Map.from_struct() |> Jason.encode!() |> Jason.decode!()
+
+      assert {:ok, replacement} =
+               command(
+                 :start,
+                 %{
+                   id: unique_id(),
+                   ai: %{
+                     model: config,
+                     client: Proxy.Client,
+                     proxy_affinity: imported,
+                     options: %{streaming: streaming?}
+                   }
+                 },
+                 scope
+               )
+
+      assert {:ok, "done"} = Aikido.AI.ask_sync(replacement.pid, "imported session", scope)
+      assert_receive {:wire_request, imported_request}
+      assert imported_request =~ "Bearer synthetic-standby-after"
+      assert imported_request =~ ~s("model":"gpt-4o")
+      assert {:ok, _} = command(:stop, %{agent: replacement}, scope)
+      Task.await(socket)
+    end
+  end
 end

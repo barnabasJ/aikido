@@ -96,6 +96,7 @@ defmodule Aikido.AiReact.RunState do
     {tools, _registry} = state.prepared_tools
 
     %Aikido.AiReact.Directives.LLMCall{
+      proxy_affinity: Map.get(state, :proxy_affinity),
       tools: tools,
       client: state.client,
       model: state.model,

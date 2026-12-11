@@ -3,6 +3,13 @@ defmodule Aikido.AI.Proxy.Target do
   use Ash.TypedStruct
 
   typed_struct do
+    field :weight, :integer do
+      description "Relative share of new sticky sessions; zero drains new assignments without moving existing sessions."
+      default 1
+      allow_nil? false
+      constraints min: 0, max: 1_000_000
+    end
+
     field :id, :atom do
       description "Stable target identity within this configuration."
       allow_nil? false

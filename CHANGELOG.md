@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Add opt-in weighted sticky sessions to the native model proxy. Assign new
+  sessions by relative target weights, retain successful fallback targets across
+  turns, handoff, compaction and durable restoration, and keep fresh scoped
+  credential resolution. Preserve ordered routing by default and the existing
+  request budget, deadline, streaming commitment and safe-fallback contracts.
+  Add production ticket laws, generated distribution/affinity properties,
+  socket/checkpoint regressions and a synthetic weighted-session demo.
+
 - Require Ash 3.40.1 or later and update the library/demo locks to address
   GHSA-xv53-f8w2-j667 (authorization of merged calculation relationship loads).
   Keep native Ash validation: omitted initialization IDs receive a default;

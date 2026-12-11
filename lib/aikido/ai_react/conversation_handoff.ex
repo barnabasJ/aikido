@@ -70,6 +70,7 @@ defmodule Aikido.AiReact.ConversationHandoff do
         |> Context.append(Context.user(correction))
 
       directive = %LLMCall{
+        proxy_affinity: Map.get(state, :proxy_affinity),
         mode: :handoff,
         handoff_id: count,
         context: context,

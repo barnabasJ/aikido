@@ -15,6 +15,10 @@ defmodule Aikido.AI.Proxy.Provenance do
   use Ash.TypedStruct
 
   typed_struct do
+    field :affinity_key, :string do
+      description "Opaque session/configuration binding for retaining the actual successful target."
+    end
+
     field :version, :integer do
       description "Version of this persistence metadata contract."
       default 1
@@ -85,6 +89,7 @@ defmodule Aikido.AI.Proxy.Provenance do
     [provider, model] = String.split(target.model, ":", parts: 2)
 
     new!(%{
+      affinity_key: affinity_key(descriptor),
       proxy_name: descriptor.config.name,
       proxy_revision: descriptor.config.id,
       target_id: target.id,
@@ -100,6 +105,11 @@ defmodule Aikido.AI.Proxy.Provenance do
     })
     |> Map.from_struct()
   end
+
+  defp affinity_key(%{config: %{policy: %{routing: :weighted_sticky}}, correlation: correlation}),
+    do: Map.get(correlation, :affinity_key)
+
+  defp affinity_key(_), do: nil
 
   defp resolved_model(%LLMDB.Model{id: id}), do: id
   defp resolved_model(nil), do: nil

@@ -2,18 +2,32 @@ defmodule AgentExamples.ProxyDemo do
   @moduledoc "A native proxy example using this app's synthetic HTTP providers and credential references."
   alias Aikido.AI.Proxy
 
-  @doc "One successful target, or an explicit primary-then-backup route."
+  @doc "Single, ordered-fallback or weighted sticky routes using synthetic providers."
   def configuration(base_url, mode) do
     targets =
-      if mode == "fallback",
-        do: [target(base_url, :primary), target(base_url, :backup)],
-        else: [target(base_url, :backup)]
+      case mode do
+        "fallback" ->
+          [target(base_url, :primary), target(base_url, :backup)]
+
+        "weighted" ->
+          [
+            Map.put(target(base_url, :fast), :weight, 1),
+            Map.put(target(base_url, :backup), :weight, 3)
+          ]
+
+        _ ->
+          [target(base_url, :backup)]
+      end
 
     Proxy.Config.new!(%{
       id: "playground-synthetic-v1",
       name: "fast",
       targets: targets,
-      policy: %{max_attempts: 2, timeout_ms: 15_000}
+      policy: %{
+        max_attempts: 2,
+        timeout_ms: 15_000,
+        routing: if(mode == "weighted", do: :weighted_sticky, else: :ordered)
+      }
     })
   end
 
@@ -40,10 +54,26 @@ defmodule AgentExamples.ProxyDemo do
       )
 
     try do
-      Proxy.generate_text(configuration(base_url, mode), "Demonstrate the configured route.",
+      config = configuration(base_url, mode)
+
+      options = [
+        session_key: owner,
         scope: %{actor: %{id: owner}, tenant: "playground"},
         telemetry: [extra_metadata: %{proxy_demo_request: request}]
-      )
+      ]
+
+      with {:ok, response} <-
+             Proxy.generate_text(config, "Demonstrate the configured route.", options) do
+        if mode == "weighted" do
+          Proxy.generate_text(
+            config,
+            "Continue the same session on its selected target.",
+            Keyword.put(options, :affinity, Proxy.Affinity.from_response(response))
+          )
+        else
+          {:ok, response}
+        end
+      end
     after
       :telemetry.detach(handler)
     end
@@ -72,7 +102,7 @@ defmodule AgentExamples.ProxyDemo do
      }}
   end
 
-  def response("backup") do
+  def response(id) when id in ["backup", "fast"] do
     {200,
      %{
        id: "proxy-demo-response",
@@ -88,7 +118,7 @@ defmodule AgentExamples.ProxyDemo do
              %{
                type: "output_text",
                text:
-                 "The configured backup answered using synthetic credentials. No live model was called.",
+                 "The selected target answered using synthetic credentials. No live model was called.",
                annotations: []
              }
            ]

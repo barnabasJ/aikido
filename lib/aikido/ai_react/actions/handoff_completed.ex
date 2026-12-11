@@ -34,6 +34,7 @@ defmodule Aikido.AiReact.Actions.HandoffCompleted do
 
       state =
         state
+        |> Aikido.AI.Proxy.Affinity.adopt(data.turn)
         |> accumulate_usage(data.turn)
         |> Map.put(:handoff_response, response_classification(data.turn, turn))
 
@@ -180,6 +181,7 @@ defmodule Aikido.AiReact.Actions.HandoffCompleted do
     {tools, _registry} = state.prepared_tools
 
     directive = %LLMCall{
+      proxy_affinity: Map.get(state, :proxy_affinity),
       deadline_at: Map.get(state, :deadline_at),
       mode: :resume,
       tools: tools,
