@@ -515,64 +515,32 @@ defmodule Aikido.AiReact.Slice do
 
   @doc false
   @impl true
-  def externalize(state),
-    do:
-      Map.merge(state, %{
-        handoff_pending: nil,
-        prepared_tools: nil,
-        opening_messages: [],
-        todo_verification_pending: false,
-        todo_idle_reminder: nil,
-        todo_verifier_data: nil,
-        tool_refresh_pending: false,
-        tools_resume: nil,
-        hooks_pending: %{},
-        hook_terminal: nil,
-        run_scope: %{},
-        stream_receipt: nil,
-        streaming_text: "",
-        streaming_thinking: ""
-      })
+  def externalize(state), do: Aikido.AiReact.Checkpoint.externalize(state)
 
   @doc false
   @impl true
-  def reinstate(state, %{fresh?: true}),
-    do: Aikido.AiReact.Conversation.replace_context(externalize(state), Map.get(state, :context))
+  def reinstate(state, %{fresh?: true}) do
+    context = Map.get(state, :context)
+
+    estimated_tokens =
+      if context, do: Aikido.AiReact.Conversation.estimate_tokens(context), else: 0
+
+    Aikido.AiReact.Checkpoint.reinstate_fresh(state, context, estimated_tokens)
+  end
 
   def reinstate(state, %{fresh?: false}), do: reinstate(state)
 
   @doc false
   @impl true
   def reinstate(state) do
-    state =
-      if Map.get(state, :status) in [:setup, :running, :waiting],
-        do: Map.merge(state, %{status: :failed, error: :interrupted}),
-        else: state
-
     context =
       if(Map.get(state, :context),
         do: Aikido.AiReact.Conversation.append_interrupted_tool_results(state.context)
       )
 
-    state = Aikido.AiReact.Conversation.replace_context(state, context)
+    estimated_tokens =
+      if context, do: Aikido.AiReact.Conversation.estimate_tokens(context), else: 0
 
-    Map.merge(state, %{
-      handoff_pending: nil,
-      prepared_tools: nil,
-      opening_messages: [],
-      todo_verification_pending: false,
-      todo_idle_reminder: nil,
-      todo_verifier_data: nil,
-      tool_refresh_pending: false,
-      tools_resume: nil,
-      hooks_pending: %{},
-      hook_terminal: nil,
-      run_scope: %{},
-      pending_tool_calls: [],
-      tool_results_received: [],
-      stream_receipt: nil,
-      streaming_text: "",
-      streaming_thinking: ""
-    })
+    Aikido.AiReact.Checkpoint.reinstate(state, context, estimated_tokens)
   end
 end

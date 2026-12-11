@@ -36,10 +36,14 @@ defmodule Aikido.AiReact.Conversation do
   end
 
   @doc "Replace model context and refresh its cached estimate; prior provider counts no longer apply."
-  def replace_context(state, context) do
+  def replace_context(state, context),
+    do: replace_context(state, context, if(context, do: estimate_tokens(context), else: 0))
+
+  @doc "Replace context using its already computed token estimate, preserving unrelated conversation state."
+  def replace_context(state, context, estimated_tokens) do
     Map.merge(state, %{
       context: context,
-      estimated_tokens: if(context, do: estimate_tokens(context), else: 0),
+      estimated_tokens: estimated_tokens,
       last_input_tokens: nil,
       last_input_shape: nil,
       # The replaced history no longer exists in the context; the accepted

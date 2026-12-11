@@ -113,3 +113,8 @@ a named production-law failure; missing tooling is not a detection.
 
 GitHub publication and exact-head CI are separate receipts. No Makewright source,
 model/provider configuration, serving state or deployment was changed here.
+
+
+The subsequent lifecycle-proof extension is documented in
+[Sticky-session production proofs](sticky-session-proofs-verification.md), including
+production retention, binding adoption and arbitrary-state checkpoint/restore.

@@ -396,3 +396,13 @@ safety and native stream cancellation are unchanged. No cross-request cooldown o
 quota coordination is added, and stickiness does not promise provider cache hits
 or connection reuse beyond native SDK support. The `/examples/proxy` playground
 includes a weighted two-call session using synthetic providers.
+
+
+The sticky lifecycle also has required Lynx/Lean proofs against production
+`Affinity.retained/3`, `Affinity.adopt_binding/2` and `AiReact.Checkpoint` operations:
+first matching eligible retention, stale-key rejection, adoption of the actual
+successful binding, and preservation through projection and both restore modes.
+The state core accepts arbitrary prepared contexts and token estimates. Native
+response/JSON casting, hashing and durable storage I/O remain integration
+boundaries. See `documentation/sticky-session-proofs-verification.md` for precise
+assumptions, composed laws and mutation checks.

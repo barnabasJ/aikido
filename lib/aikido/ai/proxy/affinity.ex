@@ -10,8 +10,9 @@ defmodule Aikido.AI.Proxy.Affinity do
     end
 
     field :target_id, :string do
-      description "Selected configured target identity, safe for JSON checkpoint round trips."
+      description "Exact configured target atom name, preserved through JSON checkpoint round trips."
       allow_nil? false
+      constraints trim?: false, allow_empty?: true
     end
   end
 
@@ -62,14 +63,22 @@ defmodule Aikido.AI.Proxy.Affinity do
   end
 
   @doc "Adopt successful proxy affinity through the receiving reducer's state return value."
-  def adopt(%{model: %Config{policy: %{routing: :weighted_sticky}}} = state, response) do
-    case from_response(response) do
-      nil -> state
-      affinity -> Map.put(state, :proxy_affinity, affinity)
-    end
-  end
+  def adopt(
+        %{model: %Config{policy: %{routing: :weighted_sticky}}} = state,
+        response
+      ),
+      do: adopt_binding(state, from_response(response))
 
   def adopt(state, _response), do: state
+
+  @doc "Adopt a normalized successful binding; non-weighted models and missing bindings retain their state."
+  def adopt_binding(
+        %{model: %Config{policy: %{routing: :weighted_sticky}}} = state,
+        %__MODULE__{} = affinity
+      ),
+      do: Map.put(state, :proxy_affinity, affinity)
+
+  def adopt_binding(state, _affinity), do: state
 
   defp cast(nil), do: {:ok, nil}
   defp cast(%__MODULE__{} = affinity), do: cast(Map.from_struct(affinity))
@@ -85,14 +94,20 @@ defmodule Aikido.AI.Proxy.Affinity do
   defp eligible?(target, required),
     do: target.enabled? && Enum.all?(required, &(&1 in target.capabilities))
 
-  defp retained(targets, %__MODULE__{key: key, target_id: id}, key) do
-    case Enum.find(targets, &(Atom.to_string(&1.id) == id)) do
-      nil -> :none
-      target -> {:ok, target.id}
-    end
+  @doc "Retain a binding only when its key matches and its target is in the currently eligible pool."
+  def retained(targets, %__MODULE__{key: key, target_id: id}, key) do
+    find_retained(targets, id)
   end
 
-  defp retained(_, _, _), do: :none
+  def retained(_, _, _), do: :none
+
+  defp find_retained([], _id), do: :none
+
+  defp find_retained([target | rest], id) do
+    if Atom.to_string(target.id) == id,
+      do: {:ok, target.id},
+      else: find_retained(rest, id)
+  end
 
   defp assigned(targets, key) do
     weights = Enum.map(targets, &{&1.id, &1.weight})

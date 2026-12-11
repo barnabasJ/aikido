@@ -186,4 +186,23 @@ defmodule Aikido.AI.Proxy.WeightedTest do
 
     assert %{affinity_key: nil} = Aikido.AI.Proxy.Provenance.from_attempt(descriptor)
   end
+
+  test "native target atom names survive response adoption and JSON casting exactly" do
+    for id <- [:"", :" spaced identity ", :π, false] do
+      config = Config.new!(%{targets: [target(id, 1)], policy: %{routing: :weighted_sticky}})
+      assert {:ok, [^id], key} = Affinity.plan(config, "thread", nil, [])
+
+      response = %ReqLLM.Response{
+        id: "synthetic",
+        model: "synthetic",
+        context: ReqLLM.Context.new(),
+        provider_meta: %{aikido_proxy: %{affinity_key: key, target_id: id}}
+      }
+
+      binding = Affinity.from_response(response)
+      assert binding.target_id == Atom.to_string(id)
+      imported = binding |> Map.from_struct() |> Jason.encode!() |> Jason.decode!()
+      assert {:ok, [^id], ^key} = Affinity.plan(config, "thread", imported, [])
+    end
+  end
 end

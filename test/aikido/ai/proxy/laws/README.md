@@ -113,6 +113,24 @@ The existing routing/transition laws still cover budgets, cooldowns, commitment,
 deadlines, replay and configured membership for the resulting request-local
 order. The hash-to-ticket adapter is deterministic, with generated distribution
 checks; these proofs do not establish SHA-256 uniformity or exact finite-session
-ratios. Affinity lifecycle and authorization invalidation have generated/real
-socket and durable-restore regressions. The mutation script additionally changes
+ratios. Production affinity lifecycle proofs are described below; authorization
+integration also has generated/real socket and durable-restore regressions. The mutation script additionally changes
 the weighted interval boundary and requires a named production-law failure.
+
+
+## Sticky-session lifecycle
+
+`affinity_test.exs` checks actual production retention and binding adoption and the
+pure checkpoint core used by native Slice callbacks. Required Lean postludes prove
+unbounded eligible-list first match/membership, arbitrary-map adoption, and defined
+checkpoint/ordinary/fresh restore with affinity preservation. A round-trip theorem
+composes actual projection and restore. The composed fallback law ties binding
+adoption to later configured-target retention, including a zero-weight standby.
+Executable native witnesses inhabit primary/fallback, populated-history and
+interrupted-state assumptions. Four additional production mutations must fail
+named retention, key-invalidation, adoption and restore laws.
+
+Response/JSON casting, hash construction and durable I/O are integration boundaries;
+the restore core quantifies over arbitrary prepared contexts and estimates. See
+`documentation/sticky-session-proofs-verification.md` for the exact scope. None of
+these laws uses a shadow affinity implementation or an assumed expected result.
