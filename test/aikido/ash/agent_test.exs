@@ -130,8 +130,10 @@ defmodule AikidoTest.AshTest do
 
     assert counter.count == 4
 
-    assert {:ok, %{count: 0}} =
+    assert {:error, %Ash.Error.Invalid{errors: errors}} =
              snapshot_result(AikidoTest.AshFixtures.Domain.counter_start(%{count: nil}))
+
+    assert Enum.any?(errors, &match?(%Ash.Error.Changes.Required{field: :count}, &1))
 
     assert {:error, _} =
              snapshot_result(AikidoTest.AshFixtures.Domain.counter_start(%{count: "invalid"}))
@@ -171,12 +173,14 @@ defmodule AikidoTest.AshTest do
                AikidoTest.AshFixtures.Domain.generated_counter_add(record, %{amount: 0})
              )
 
-    assert {:ok, %{count: 7}} =
+    assert {:error, %Ash.Error.Invalid{errors: errors}} =
              snapshot_result(
                AikidoTest.AshFixtures.Domain.generated_counter_add(record, %{amount: nil})
              )
 
-    assert {:ok, %{count: 11}} =
+    assert Enum.any?(errors, &match?(%Ash.Error.Changes.Required{field: :amount}, &1))
+
+    assert {:ok, %{count: 9}} =
              snapshot_result(
                AikidoTest.AshFixtures.Domain.generated_counter_with_data(record, %{amount: "4"})
              )

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Require Ash 3.40.1 or later and update the library/demo locks to address
+  GHSA-xv53-f8w2-j667 (authorization of merged calculation relationship loads).
+  Keep native Ash validation: omitted initialization IDs receive a default;
+  explicitly nil IDs return the native required-argument error.
+  Update compatible Phoenix, LiveView, YAML and IDNA dependencies, plus the
+  demo's AshSql, DBConnection, Bandit, Ecto and MDEx dependencies, for published
+  advisories.
+
 - Preserve the native `chatgpt_account_id` option during proxy credential
   resolution for buffered and streaming OAuth provider calls.
 

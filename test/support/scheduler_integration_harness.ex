@@ -197,7 +197,7 @@ defmodule AikidoTest.Support.SchedulerIntegrationHarness do
       Keyword.get(
         opts,
         :message,
-        %Aikido.Signal{id: nil, type: "cron.tick", source: "/test"}
+        %Aikido.Signal{id: nil, type: "cron.tick", data: %{}, source: "/test"}
       )
 
     signal =

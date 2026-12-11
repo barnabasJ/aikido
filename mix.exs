@@ -154,7 +154,7 @@ defmodule Aikido.MixProject do
       {:durable_server, "~> 0.1.6"},
       {:ekv, "~> 0.4", optional: true},
       # Aikido Deps
-      {:ash, "~> 3.37 and >= 3.37.2"},
+      {:ash, "~> 3.37 and >= 3.40.1"},
       {:ash_ai, "~> 1.3"},
       {:lua, "~> 1.0.2"},
       {:ash_lua,
@@ -173,7 +173,7 @@ defmodule Aikido.MixProject do
       {:telemetry_metrics, "~> 1.1"},
       {:crontab, "~> 1.2"},
       {:time_zone_info, "~> 0.7"},
-      {:phoenix_live_view, "~> 1.1", optional: true},
+      {:phoenix_live_view, "~> 1.1 and >= 1.2.16", optional: true},
       {:makeup_json, "~> 1.0"},
 
       # Development & Test Dependencies

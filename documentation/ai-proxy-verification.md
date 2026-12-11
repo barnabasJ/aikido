@@ -27,6 +27,10 @@ remote CI status are separate handoff receipts. Supplier gates do not establish
 Makewright adoption or a deployed usage-window journey; the application owner
 retains its recovery, integration and production verification gates.
 
+The subsequent dependency-only security reconciliation and its native Ash input
+validation qualification are recorded in
+[dependency security verification](dependency-security-2026-12-11.md).
+
 ## Source and dependencies
 
 Implementation: `codex/ai-proxy`, worktree

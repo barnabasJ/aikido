@@ -121,9 +121,11 @@ defmodule AikidoTest.AgentTest do
       assert agent1.id != agent2.id
     end
 
-    test "Ash applies the identifier default to nil input" do
-      assert {:ok, %{id: id}} = AikidoTest.TestAgents.Minimal.initialize(%{id: nil})
-      assert is_binary(id)
+    test "Ash rejects an explicitly nil identifier" do
+      assert {:error, %Ash.Error.Invalid{errors: errors}} =
+               AikidoTest.TestAgents.Minimal.initialize(%{id: nil})
+
+      assert Enum.any?(errors, &match?(%Ash.Error.Changes.Required{field: :id}, &1))
     end
 
     test "creates agent with initial state" do
