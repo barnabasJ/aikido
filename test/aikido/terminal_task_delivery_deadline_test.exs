@@ -191,7 +191,12 @@ defmodule Aikido.TerminalTaskDeliveryDeadlineTest do
       send(model, :finish_terminal_task_model)
       assert_receive {:aikido_subscription, ^terminal, %{result: {:ok, state}}}, 5_000
       assert state.team.tasks["expired-worker"].status == :failed
-      assert state.team.tasks["expired-worker"].result == :timeout
+      assert %Aikido.AiReact.Errors.RunDeadlineExceeded{
+               deadline_at: ^expired,
+               status: :setup
+             } = state.team.tasks["expired-worker"].result
+      worker_error = state.team.tasks["expired-worker"].result
+      assert state.ai.run_metadata.task.result == worker_error
       assert state.ai.status == :completed
       assert state.ai.error == nil
       assert state.ai.deadline_at == nil
@@ -200,7 +205,8 @@ defmodule Aikido.TerminalTaskDeliveryDeadlineTest do
 
       text = messages |> Enum.flat_map(& &1.content) |> Enum.map_join("\n", &(&1.text || ""))
       assert text =~ "Task expired-worker from worker failed"
-      assert text =~ "does not specify which timer fired"
+      assert text =~ Exception.message(worker_error)
+      refute text =~ "does not specify which timer fired"
       assert_receive {:DOWN, ^model_down, :process, ^model, _}, 5_000
 
       assert {:ok, _receipt} = Domain.terminal_stop(parent)
