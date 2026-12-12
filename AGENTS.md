@@ -101,6 +101,7 @@ does not permit other runtime effects inside reducers.
 - Before publishing, inspect the target repository visibility. If visibility is unknown, apply the public-repository procedure.
 - Public PR, issue, discussion, commit and release messages describe only this project's technical problem, change, migration and public validation evidence.
 - Keep private consumer or project names, tracker identifiers, internal paths, reports and infrastructure out of public messages.
+- Before publication, verify that commit author and committer use the user's established public identity and that branch and tag names are public-safe. Keep private bot names, domains and project identifiers out of that metadata; use no invented identity.
 - Prepare the exact message in a file. Read the whole text and check it for private content before publishing. Use that reviewed file as the source of the published message.
 - State only validation that ran, with its actual result. Keep internal coordination and evidence in the private workspace.
 
