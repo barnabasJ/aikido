@@ -553,8 +553,12 @@ defmodule Aikido.ContextHandoffTest do
     assert {:ok, %{deadline_at: ^deadline}} = ai(pid)
 
     assert {:error, error} = Task.await(task, 5_000)
-    assert match?({:context_handoff_failed,
-                  %Aikido.AiReact.Errors.ProviderRequestFailed{timeout_phase: :deadline}}, error) ||
+
+    assert match?(
+             {:context_handoff_failed,
+              %Aikido.AiReact.Errors.ProviderRequestFailed{timeout_phase: :deadline}},
+             error
+           ) ||
              match?(%Aikido.AiReact.Errors.RunDeadlineExceeded{deadline_at: ^deadline}, error)
 
     assert_receive {:DOWN, ^monitor, :process, ^retry, _}, 5_000

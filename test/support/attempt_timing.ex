@@ -64,7 +64,9 @@ defmodule Aikido.AttemptTimingTest.Manual do
   def handle_call(:pending, _from, state), do: {:reply, state.timers, state}
 
   def handle_call({:fire, tag}, _from, state) do
-    {due, pending} = Enum.split_with(state.timers, fn {_ref, {_target, message, _}} -> message == tag end)
+    {due, pending} =
+      Enum.split_with(state.timers, fn {_ref, {_target, message, _}} -> message == tag end)
+
     Enum.each(due, fn {_ref, {target, message, _}} -> send(target, message) end)
     {:reply, length(due), %{state | timers: Map.new(pending)}}
   end

@@ -30,22 +30,30 @@ defmodule Aikido.RunDeadlineTest.Client do
   @spec stream_text(model :: term(), messages :: list(), options :: keyword()) :: term()
   def stream_text(_model, messages, options) do
     observer = options[:observer]
-    {:ok, metadata} = ReqLLM.StreamResponse.MetadataHandle.start_link(fn -> %{finish_reason: :stop} end)
 
-    stream = Stream.map([ReqLLM.StreamChunk.text("answer")], fn chunk ->
-      send(observer, {:deadline_model, self()})
-      receive do
-        :finish -> chunk
-      end
-    end)
+    {:ok, metadata} =
+      ReqLLM.StreamResponse.MetadataHandle.start_link(fn -> %{finish_reason: :stop} end)
 
-    {:ok, %ReqLLM.StreamResponse{
-      stream: stream,
-      metadata_handle: metadata,
-      cancel: fn -> send(observer, :deadline_stream_closed); :ok end,
-      model: %LLMDB.Model{provider: :openai, id: "gpt-4o-mini"},
-      context: ReqLLM.Context.new(messages)
-    }}
+    stream =
+      Stream.map([ReqLLM.StreamChunk.text("answer")], fn chunk ->
+        send(observer, {:deadline_model, self()})
+
+        receive do
+          :finish -> chunk
+        end
+      end)
+
+    {:ok,
+     %ReqLLM.StreamResponse{
+       stream: stream,
+       metadata_handle: metadata,
+       cancel: fn ->
+         send(observer, :deadline_stream_closed)
+         :ok
+       end,
+       model: %LLMDB.Model{provider: :openai, id: "gpt-4o-mini"},
+       context: ReqLLM.Context.new(messages)
+     }}
   end
 end
 
@@ -63,21 +71,33 @@ defmodule Aikido.RunDeadlineTest do
   setup context do
     clock = start_supervised!({Manual, self()})
     instance = Aikido.RunDeadlineTest.Instance
+
     durable = [
       data_dir: Path.join(context.tmp_dir, "durable"),
       scope_adapter: AikidoTest.DurableScopeAuthority,
       durable_options: [discovery_interval_ms: 100, initial_discovery_delay_ms: 0]
     ]
-    durable = if context[:real_timer], do: durable, else: Keyword.put(durable, :timing, {Manual, clock})
+
+    durable =
+      if context[:real_timer], do: durable, else: Keyword.put(durable, :timing, {Manual, clock})
+
     runtime = start_supervised!({Aikido, name: instance, durable: durable})
-    context = %{aikido: instance, clock: clock, runtime: runtime, real_timer: context[:real_timer]}
+
+    context = %{
+      aikido: instance,
+      clock: clock,
+      runtime: runtime,
+      real_timer: context[:real_timer]
+    }
+
     id = unique_id("deadline")
     owner = start_server(context, Aikido.RunDeadlineTest.Agent, id: id)
     Map.merge(context, %{owner: owner, id: id})
   end
 
   @tag story: "US-AIKIDO-DEADLINE-01"
-  test "a waiting run expires without an in-flight attempt and publishes one terminal outcome", ctx do
+  test "a waiting run expires without an in-flight attempt and publishes one terminal outcome",
+       ctx do
     request = wait_for_todo(ctx, cutoff(ctx, 100))
     terminal = subscribe_terminal(ctx.owner)
     Manual.advance(ctx.clock, 100)
@@ -105,9 +125,19 @@ defmodule Aikido.RunDeadlineTest do
     deadline = cutoff(ctx, 100)
     wait_for_todo(ctx, deadline)
     owner = ctx.owner
-    assert_receive {:armed, ^owner, tag = {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline"}}, 100}, 5_000
+
+    assert_receive {:armed, ^owner,
+                    tag = {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline"}}, 100},
+                   5_000
+
     assert 1 = Manual.fire(ctx.clock, tag)
-    assert_receive {:armed, ^owner, {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline", data: %{deadline_at: ^deadline}}}, 100}, 5_000
+
+    assert_receive {:armed, ^owner,
+                    {:scheduled_signal,
+                     %Aikido.Signal{type: "ai.react.deadline", data: %{deadline_at: ^deadline}}},
+                    100},
+                   5_000
+
     assert %{status: :waiting, deadline_at: ^deadline} = read_ai(owner)
     Manual.advance(ctx.clock, 99)
     assert read_ai(owner).status == :waiting
@@ -119,10 +149,20 @@ defmodule Aikido.RunDeadlineTest do
     deadline = cutoff(ctx, 100)
     wait_for_todo(ctx, deadline)
     owner = ctx.owner
-    assert_receive {:armed, ^owner, {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline"}}, 100}, 5_000
+
+    assert_receive {:armed, ^owner,
+                    {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline"}}, 100},
+                   5_000
+
     assert :ok = Manual.shift_system(ctx.clock, -50)
     Manual.advance(ctx.clock, 100)
-    assert_receive {:armed, ^owner, {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline", data: %{deadline_at: ^deadline}}}, 150}, 5_000
+
+    assert_receive {:armed, ^owner,
+                    {:scheduled_signal,
+                     %Aikido.Signal{type: "ai.react.deadline", data: %{deadline_at: ^deadline}}},
+                    150},
+                   5_000
+
     assert %{status: :waiting, deadline_at: ^deadline} = read_ai(owner)
     Manual.advance(ctx.clock, 149)
     assert read_ai(owner).status == :waiting
@@ -135,9 +175,16 @@ defmodule Aikido.RunDeadlineTest do
     {:ok, request} = ask(ctx, deadline, hooks: [terminal_gate(:run_started)])
     assert_receive {:hook_waiting, :run_started, hook}, 5_000
     owner = ctx.owner
-    assert_receive {:armed, ^owner, {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline"}}, 100}, 5_000
+
+    assert_receive {:armed, ^owner,
+                    {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline"}}, 100},
+                   5_000
+
     Manual.advance(ctx.clock, 100)
-    assert %{request_id: ^request, error: %RunDeadlineExceeded{status: :setup}} = await_failed(owner)
+
+    assert %{request_id: ^request, error: %RunDeadlineExceeded{status: :setup}} =
+             await_failed(owner)
+
     send(hook, :release)
     assert read_ai(owner).status == :failed
     refute_received {:deadline_model, _}
@@ -146,17 +193,27 @@ defmodule Aikido.RunDeadlineTest do
   test "already-expired input settles before a model request", ctx do
     deadline = cutoff(ctx, -1)
     {:ok, request} = ask(ctx, deadline)
-    assert %{request_id: ^request, error: %RunDeadlineExceeded{deadline_at: ^deadline}} = await_failed(ctx.owner)
+
+    assert %{request_id: ^request, error: %RunDeadlineExceeded{deadline_at: ^deadline}} =
+             await_failed(ctx.owner)
+
     refute_received {:deadline_model, _}
   end
 
   test "run expiry cancels real streaming work before its terminal hook completes", ctx do
     deadline = cutoff(ctx, 100)
-    {:ok, request} = ask(ctx, deadline, options: %{streaming: true}, hooks: [terminal_gate(:run_failed)])
+
+    {:ok, request} =
+      ask(ctx, deadline, options: %{streaming: true}, hooks: [terminal_gate(:run_failed)])
+
     assert_receive {:deadline_model, model}, 5_000
     monitor = Process.monitor(model)
     owner = ctx.owner
-    assert_receive {:armed, ^owner, tag = {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline"}}, 100}, 5_000
+
+    assert_receive {:armed, ^owner,
+                    tag = {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline"}}, 100},
+                   5_000
+
     terminal = subscribe_terminal(owner)
     Manual.advance_without_delivery(ctx.clock, 100)
     assert 1 = Manual.fire(ctx.clock, tag)
@@ -189,7 +246,11 @@ defmodule Aikido.RunDeadlineTest do
     assert_receive {:tool_running, tool}, 5_000
     down = Process.monitor(tool)
     owner = ctx.owner
-    assert_receive {:armed, ^owner, tag = {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline"}}, 60_000}, 5_000
+
+    assert_receive {:armed, ^owner,
+                    tag = {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline"}}, 60_000},
+                   5_000
+
     Manual.advance_without_delivery(ctx.clock, 60_000)
     assert 1 = Manual.fire(ctx.clock, tag)
     assert %RunDeadlineExceeded{} = await_failed(owner).error
@@ -203,13 +264,21 @@ defmodule Aikido.RunDeadlineTest do
     assert_receive {:deadline_model, model}, 5_000
     monitor = Process.monitor(model)
     owner = ctx.owner
-    assert_receive {:armed, ^owner, run_tag = {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline"}}, 100}, 5_000
+
+    assert_receive {:armed, ^owner,
+                    run_tag = {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline"}},
+                    100},
+                   5_000
+
     {attempt_owner, attempt_tag} = live_attempt_timer(ctx.clock)
     refute attempt_owner == owner
     Manual.advance_without_delivery(ctx.clock, 100)
     assert 1 = Manual.fire(ctx.clock, attempt_tag)
     failed = await_failed(owner)
-    assert %ProviderRequestFailed{timeout_phase: :deadline, cause: %ModelTimeout{kind: :deadline}} = failed.error
+
+    assert %ProviderRequestFailed{timeout_phase: :deadline, cause: %ModelTimeout{kind: :deadline}} =
+             failed.error
+
     assert_receive {:DOWN, ^monitor, :process, ^model, _}, 5_000
     assert 1 = Manual.fire(ctx.clock, run_tag)
     send_deadline(owner, request, deadline, deadline)
@@ -221,7 +290,10 @@ defmodule Aikido.RunDeadlineTest do
     old_request = wait_for_todo(ctx, deadline)
     send_deadline(ctx.owner, "different-request", deadline, deadline)
     send_deadline(ctx.owner, old_request, deadline + 1, deadline + 1)
-    assert %{status: :waiting, request_id: ^old_request, deadline_at: ^deadline} = read_ai(ctx.owner)
+
+    assert %{status: :waiting, request_id: ^old_request, deadline_at: ^deadline} =
+             read_ai(ctx.owner)
+
     assert :ok = Aikido.AI.cancel(ctx.owner, old_request)
     {:ok, request} = ask(ctx, nil)
     assert_receive {:deadline_model, model}, 5_000
@@ -239,12 +311,22 @@ defmodule Aikido.RunDeadlineTest do
     {:ok, request} = ask(ctx, deadline)
     assert_receive {:deadline_model, model}, 5_000
     send(model, {:answer, {:ok, Responses.final_answer_response("completed before cutoff")}})
-    completed = await_state_value(ctx.owner, fn runtime ->
-      if runtime.agent.state.ai.status == :completed, do: runtime.agent.state.ai
-    end, timeout: 5_000)
+
+    completed =
+      await_state_value(
+        ctx.owner,
+        fn runtime ->
+          if runtime.agent.state.ai.status == :completed, do: runtime.agent.state.ai
+        end,
+        timeout: 5_000
+      )
+
     Manual.advance(ctx.clock, 100)
     send_deadline(ctx.owner, request, deadline, deadline)
-    assert %{status: :completed, result: "completed before cutoff", error: nil} = read_ai(ctx.owner)
+
+    assert %{status: :completed, result: "completed before cutoff", error: nil} =
+             read_ai(ctx.owner)
+
     assert read_ai(ctx.owner).request_id == completed.request_id
   end
 
@@ -252,7 +334,11 @@ defmodule Aikido.RunDeadlineTest do
     deadline = cutoff(ctx, 100)
     request = wait_for_todo(ctx, deadline)
     owner = ctx.owner
-    assert_receive {:armed, ^owner, {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline"}}, 100}, 5_000
+
+    assert_receive {:armed, ^owner,
+                    {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline"}}, 100},
+                   5_000
+
     down = Process.monitor(owner)
     supervisor = Aikido.durable_supervisor_name(ctx.aikido)
     assert :ok = Aikido.Durable.stop(supervisor, owner)
@@ -261,7 +347,9 @@ defmodule Aikido.RunDeadlineTest do
     assert %{status: :failed, error: :interrupted, deadline_at: ^deadline} = read_ai(restored)
     send_deadline(restored, request, deadline, deadline)
     assert read_ai(restored).error == :interrupted
-    refute_received {:armed, ^restored, {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline"}}, _}
+
+    refute_received {:armed, ^restored,
+                     {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline"}}, _}
   end
 
   @tag :real_timer
@@ -276,9 +364,11 @@ defmodule Aikido.RunDeadlineTest do
   defp live_attempt_timer(clock) do
     receive do
       {:armed, owner, tag = {_, _, :aikido_attempt_timeout}, 100} ->
-        if Enum.any?(Manual.pending(clock), fn {_ref, {_target, message, _deadline}} -> message == tag end),
-          do: {owner, tag},
-          else: live_attempt_timer(clock)
+        if Enum.any?(Manual.pending(clock), fn {_ref, {_target, message, _deadline}} ->
+             message == tag
+           end),
+           do: {owner, tag},
+           else: live_attempt_timer(clock)
     after
       5_000 -> flunk("No live model attempt timer was registered.")
     end
@@ -288,13 +378,19 @@ defmodule Aikido.RunDeadlineTest do
 
   defp ask(ctx, deadline, overrides \\ []) do
     timing = if ctx.real_timer, do: %{}, else: %{aikido_attempt_timing: {Manual, ctx.clock}}
-    options = Map.merge(%{model_max_retries: 0, model_timeout_ms: 10_000}, overrides[:options] || %{})
+
+    options =
+      Map.merge(%{model_max_retries: 0, model_timeout_ms: 10_000}, overrides[:options] || %{})
+
     Aikido.AI.ask(ctx.owner, "work",
       tools: overrides[:tools] || [],
-      model: "offline", client: Aikido.RunDeadlineTest.Client,
-      llm_opts: [observer: self()], context: Map.put(timing, :observer, self()),
+      model: "offline",
+      client: Aikido.RunDeadlineTest.Client,
+      llm_opts: [observer: self()],
+      context: Map.put(timing, :observer, self()),
       metadata: if(is_integer(deadline), do: %{aikido_deadline_at: deadline}, else: %{}),
-      options: options, hooks: overrides[:hooks] || []
+      options: options,
+      hooks: overrides[:hooks] || []
     )
   end
 
@@ -304,35 +400,62 @@ defmodule Aikido.RunDeadlineTest do
     {:ok, request} = ask(ctx, deadline, options: %{completion: :todos, todo_continuation: :wait})
     assert_receive {:deadline_model, model}, 5_000
     send(model, {:answer, {:ok, Responses.final_answer_response("proposed")}})
-    assert :waiting = await_state_value(ctx.owner, fn runtime ->
-      if runtime.agent.state.ai.status == :waiting, do: :waiting
-    end, timeout: 5_000)
+
+    assert :waiting =
+             await_state_value(
+               ctx.owner,
+               fn runtime ->
+                 if runtime.agent.state.ai.status == :waiting, do: :waiting
+               end,
+               timeout: 5_000
+             )
+
     request
   end
 
   defp terminal_gate(event) do
-    %{name: to_string(event), event: event,
+    %{
+      name: to_string(event),
+      event: event,
       script: ~s|assert(interactions.terminal_gate({input = {event = event.type}})); return nil|,
-      lua_options: [otp_app: :aikido, labels: [:hook_interactions]]}
+      lua_options: [otp_app: :aikido, labels: [:hook_interactions]]
+    }
   end
 
   defp send_deadline(owner, request, deadline, observed) do
-    signal = Aikido.AiReact.Signals.Deadline.new!(%{request_id: request, deadline_at: deadline, observed_at: observed})
+    signal =
+      Aikido.AiReact.Signals.Deadline.new!(%{
+        request_id: request,
+        deadline_at: deadline,
+        observed_at: observed
+      })
+
     assert :ok = Aikido.AgentServer.cast(owner, signal)
   end
 
   defp subscribe_terminal(owner) do
-    {:ok, reference} = Aikido.AgentServer.subscribe(owner, "ai.react.**", fn runtime ->
-      ai = runtime.agent.state.ai
-      if ai.status in [:completed, :failed], do: {:ok, ai}, else: :skip
-    end, once: true)
+    {:ok, reference} =
+      Aikido.AgentServer.subscribe(
+        owner,
+        "ai.react.**",
+        fn runtime ->
+          ai = runtime.agent.state.ai
+          if ai.status in [:completed, :failed], do: {:ok, ai}, else: :skip
+        end,
+        once: true
+      )
+
     reference
   end
 
   defp await_failed(owner) do
-    await_state_value(owner, fn runtime ->
-      if runtime.agent.state.ai.status == :failed, do: runtime.agent.state.ai
-    end, timeout: 5_000)
+    await_state_value(
+      owner,
+      fn runtime ->
+        if runtime.agent.state.ai.status == :failed, do: runtime.agent.state.ai
+      end,
+      timeout: 5_000
+    )
   end
 
   defp read_ai(owner) do

@@ -24,6 +24,7 @@ defmodule Aikido.AiReact.Directives.CheckRunDeadline do
         nil -> Aikido.Durable.timing(Map.get(runtime, :durable_server))
         capability -> AttemptTiming.resolve(capability)
       end
+
     observed_at = AttemptTiming.system_ms(timing)
     remaining = directive.deadline_at - observed_at
 

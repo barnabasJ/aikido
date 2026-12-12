@@ -732,7 +732,8 @@ defmodule Aikido.ModelRetryTest do
   defp expire_attempt_before_run(ctx, time) do
     :ok = Manual.advance_without_delivery(ctx.clock, time)
 
-    for {_reference, {_target, tag = {_, _, :aikido_attempt_timeout}, due}} <- Manual.pending(ctx.clock),
+    for {_reference, {_target, tag = {_, _, :aikido_attempt_timeout}, due}} <-
+          Manual.pending(ctx.clock),
         due <= time do
       assert 1 = Manual.fire(ctx.clock, tag)
     end

@@ -25,7 +25,7 @@ defmodule Aikido.AiReact.Actions.Deadline do
 
     cond do
       state.status not in [:setup, :running, :waiting] ||
-          not is_nil(state.hook_terminal) || state.request_id != data.request_id ||
+        not is_nil(state.hook_terminal) || state.request_id != data.request_id ||
           state.deadline_at != data.deadline_at ->
         {:ok, state, []}
 
