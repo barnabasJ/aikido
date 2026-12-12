@@ -40,9 +40,9 @@ execution and the actual application identity/teardown proof remain required.
 No claim is made that the incident is fixed or that old nil runs cannot survive
 an application's deployment.
 
-Checked versions: Elixir 1.19.7/OTP 28 and Elixir 1.20.5/OTP 28. The candidate
-sources compile with warnings as errors, pass the repository formatter check
-and pass the focused run-deadline test files (80 tests, 0 failures) on both.
-Credo, Argus, Dialyzer, the documentation build, the example application and
-successor CI have not run. This report is source evidence, not a passing
-verification receipt.
+Checked versions: Elixir 1.19.7/OTP 28 and Elixir 1.20.5/OTP 28. On both, the
+candidate sources compile with warnings as errors and pass the focused
+run-deadline test files (80 tests, 0 failures). The repository formatter check
+passed on Elixir 1.19.7/OTP 28 only. Credo, Argus, Dialyzer, the
+documentation build, the example application and successor CI have not run.
+This report is source evidence, not a passing verification receipt.
