@@ -180,15 +180,17 @@ defmodule Aikido.RunDeadlineTest do
   end
 
   test "run expiry stops an actual native tool attempt", ctx do
-    deadline = cutoff(ctx, 100)
+    # Tool execution budgets read the runtime clock, so this logical cutoff
+    # must stay beyond the real time spent before the tool starts.
+    deadline = cutoff(ctx, 60_000)
     {:ok, _request} = ask(ctx, deadline, tools: [:test_wait])
     assert_receive {:deadline_model, model}, 5_000
     send(model, {:answer, {:ok, Responses.tool_call_response([{"test_wait", %{}}])}})
     assert_receive {:tool_running, tool}, 5_000
     down = Process.monitor(tool)
     owner = ctx.owner
-    assert_receive {:armed, ^owner, tag = {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline"}}, 100}, 5_000
-    Manual.advance_without_delivery(ctx.clock, 100)
+    assert_receive {:armed, ^owner, tag = {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline"}}, 60_000}, 5_000
+    Manual.advance_without_delivery(ctx.clock, 60_000)
     assert 1 = Manual.fire(ctx.clock, tag)
     assert %RunDeadlineExceeded{} = await_failed(owner).error
     assert_receive {:DOWN, ^down, :process, ^tool, _}, 5_000
