@@ -2,9 +2,8 @@
 
 ## Reason and exact addition
 
-Makewright Task `01a26b27-4506-7237-b7db-ffaf6b802b7f` / bead `lmcp-kcg` — generic
-Aikido run-deadline timer — needs settlement when a bounded native run waits
-without an I/O attempt. Added `documentation/architecture/run-deadlines.md`.
+A bounded native run needs settlement when it waits without an I/O attempt.
+Added `documentation/architecture/run-deadlines.md`.
 It traces the public start, timer, expiry, cancellation and restore chains. It
 also documents the existing authenticated and unbound team-delivery paths that
 must be distinguished in D1. The runtime guide receives an additive run-timer
@@ -41,6 +40,9 @@ execution and the actual application identity/teardown proof remain required.
 No claim is made that the incident is fixed or that old nil runs cannot survive
 an application's deployment.
 
-Independent review, formatting, compilation and execution are pending with the
-orchestrator and sole verification owner `%30`. This report is source evidence,
-not a passing verification receipt. Link this report at the next standup.
+Checked versions: Elixir 1.19.7/OTP 28 and Elixir 1.20.5/OTP 28. The candidate
+sources compile with warnings as errors, pass the repository formatter check
+and pass the focused run-deadline test files (80 tests, 0 failures) on both.
+Credo, Argus, Dialyzer, the documentation build, the example application and
+successor CI have not run. This report is source evidence, not a passing
+verification receipt.

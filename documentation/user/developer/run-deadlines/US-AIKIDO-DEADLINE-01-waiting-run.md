@@ -17,7 +17,6 @@ And later timer signals cannot replace that outcome
 Owning test: `test/aikido/ai_react/run_deadline_test.exs`, “a waiting run expires
 without an in-flight attempt and publishes one terminal outcome”.
 
-Task: Makewright `01a26b27-4506-7237-b7db-ffaf6b802b7f` / `lmcp-kcg` — generic
-Aikido run-deadline timer. Supplementary lifecycle regressions in that test file
-cover cancellation, timeout competition, no allowance, stale correlation and
-interrupted restore. Native assignment timing remains a separate contract.
+Supplementary lifecycle regressions in that test file cover cancellation,
+timeout competition, no allowance, stale correlation and interrupted restore.
+Native assignment timing remains a separate contract.
