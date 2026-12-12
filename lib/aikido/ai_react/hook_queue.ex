@@ -20,11 +20,16 @@ defmodule Aikido.AiReact.HookQueue do
 
   @doc "Queue an event, its directive hooks and any terminal event in declaration order."
   def queue_event_hooks({:ok, state, directives}, event, payload) do
+    # A run's clock must start even when a synchronous lifecycle hook holds setup.
+    {timers, directives} =
+      Enum.split_with(directives, &is_struct(&1, Aikido.AiReact.Directives.CheckRunDeadline))
+
     queue = event_steps(state, directives, event, payload)
 
-    state
-    |> mark_terminal_transition()
-    |> enqueue_event_steps(queue)
+    with {:ok, state, effects} <-
+           state |> mark_terminal_transition() |> enqueue_event_steps(queue) do
+      {:ok, state, timers ++ effects}
+    end
   end
 
   def queue_event_hooks(error, _event, _payload), do: error

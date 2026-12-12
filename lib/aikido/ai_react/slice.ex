@@ -505,6 +505,8 @@ defmodule Aikido.AiReact.Slice do
 
     route Aikido.AiReact.Signals.Failed, Aikido.AiReact.Actions.Failed, public?: false
 
+    route Aikido.AiReact.Signals.Deadline, Aikido.AiReact.Actions.Deadline, public?: false
+
     route Aikido.AiReact.Signals.Cancel, Aikido.AiReact.Actions.Cancel
 
     route Aikido.AiReact.Signals.HookCompleted,

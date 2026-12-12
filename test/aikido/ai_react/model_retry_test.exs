@@ -255,7 +255,7 @@ defmodule Aikido.ModelRetryTest do
     assert second != first
     assert second_options[:total_deadline_at] == deadline
     refute Keyword.has_key?(second_options, :total_timeout)
-    :ok = Manual.advance(ctx.clock, 150)
+    expire_attempt_before_run(ctx, 150)
 
     state = await_state(ctx.owner, &(&1.ai.status == :failed && terminal?(&1.ai)))
 
@@ -304,7 +304,7 @@ defmodule Aikido.ModelRetryTest do
     assert_receive {:stream_open, second, options}, 5_000
     assert options[:total_deadline_at] == deadline
     assert_receive {:wire_wait, ^second}, 5_000
-    :ok = Manual.advance(ctx.clock, 100)
+    expire_attempt_before_run(ctx, 100)
     state = await_state(ctx.owner, &(&1.ai.status == :failed && terminal?(&1.ai)))
     assert %ProviderRequestFailed{timeout_phase: :deadline} = state.ai.error
   end
@@ -343,7 +343,7 @@ defmodule Aikido.ModelRetryTest do
       end
     end
 
-    :ok = Manual.advance(ctx.clock, 100)
+    expire_attempt_before_run(ctx, 100)
     state = await_state(ctx.owner, &(&1.ai.status == :failed && terminal?(&1.ai)))
     assert %ProviderRequestFailed{timeout_phase: :deadline} = state.ai.error
     assert state.ai.streaming_text == ""
@@ -725,6 +725,20 @@ defmodule Aikido.ModelRetryTest do
       fn runtime -> if predicate.(runtime.agent.state), do: runtime.agent.state end,
       timeout: timeout
     )
+  end
+
+  # These attempt-journal scenarios deliberately select the attempt-first ordering.
+  # The run-deadline suite proves the competing run-first ordering and cancellation.
+  defp expire_attempt_before_run(ctx, time) do
+    :ok = Manual.advance_without_delivery(ctx.clock, time)
+
+    for {_reference, {_target, tag = {_, _, :aikido_attempt_timeout}, due}} <- Manual.pending(ctx.clock),
+        due <= time do
+      assert 1 = Manual.fire(ctx.clock, tag)
+    end
+
+    await_state(ctx.owner, &(&1.ai.status == :failed && terminal?(&1.ai)))
+    :ok = Manual.advance(ctx.clock, time)
   end
 
   defp terminal?(ai), do: Enum.any?(ai.model_attempts, &(&1.phase == :terminal))

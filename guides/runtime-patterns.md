@@ -461,6 +461,17 @@ retry to that cutoff, retaining shorter caller limits and its configured default
 The cancellable attempt loop remains the sole SDK retry owner. A caller's wait
 timeout does not become a run deadline.
 
+A seeded integer deadline also arms a request-correlated run timer. It ends a
+run in setup, running or waiting even when no model or tool attempt is active.
+Whole-run expiry uses `Aikido.AiReact.Errors.RunDeadlineExceeded` with the original
+instant and prior status. A competing attempt timeout retains its own cause if
+it settles first. The timer checks wall time again before expiry and never
+extends the persisted instant. Nil remains unbounded. Lifecycle hooks cannot
+defer timer arming; synchronous terminal hooks retain their existing settlement
+contract. Saved-state restoration still fails active runs with `:interrupted`
+and does not rearm them. See the [run deadline architecture](../documentation/architecture/run-deadlines.md)
+for the public call chain and the post-deadline delivery boundary.
+
 The dependency currently resolves the reviewed `barnabasJ/req_llm` Git commit
 `5e6b8b8f9817acf37c71ccf4ffe65c1c05424951`, which provides the absolute cutoff,
 caller-death cleanup and native streaming task context transfer. Hex ReqLLM 1.29's relative
