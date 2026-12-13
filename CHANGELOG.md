@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Enforce seeded absolute AI run deadlines during setup, execution and waiting,
+  including waiting without an I/O attempt. Report whole-run expiry as
+  `RunDeadlineExceeded`, preserve attempt timeout causes and interrupted restore,
+  and ignore stale timer messages. Arm before synchronous lifecycle hooks and
+  retain generic idle-delivery and native member-task timeout contracts.
+
 - Prove production sticky-session retention, successful fallback binding adoption
   and checkpoint/restore preservation with Lynx/Lean. Keep native state transitions
   in reusable pure operations and require four additional proof mutations.

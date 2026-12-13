@@ -4,6 +4,12 @@ defmodule Aikido.AttemptTimingTest.Manual do
   @behaviour Aikido.AiReact.AttemptTiming
 
   def start_link(observer), do: GenServer.start_link(__MODULE__, observer)
+  @spec shift_system(clock :: pid(), delta :: integer()) :: :ok
+  def shift_system(clock, delta), do: GenServer.call(clock, {:shift_system, delta})
+  @spec pending(clock :: pid()) :: map()
+  def pending(clock), do: GenServer.call(clock, :pending)
+  @spec fire(clock :: pid(), tag :: term()) :: non_neg_integer()
+  def fire(clock, tag), do: GenServer.call(clock, {:fire, tag})
   def advance(clock, time), do: GenServer.call(clock, {:advance, time})
   def advance_without_delivery(clock, time), do: GenServer.call(clock, {:set_time, time})
   def hold_worker_read(clock, controller), do: GenServer.call(clock, {:hold_worker, controller})
@@ -50,6 +56,19 @@ defmodule Aikido.AttemptTimingTest.Manual do
   def handle_call(:release_worker, _from, state) do
     GenServer.reply(state.held, state.now)
     {:reply, :ok, %{state | controller: nil, held: nil}}
+  end
+
+  def handle_call({:shift_system, delta}, _from, state),
+    do: {:reply, :ok, %{state | base: state.base + delta}}
+
+  def handle_call(:pending, _from, state), do: {:reply, state.timers, state}
+
+  def handle_call({:fire, tag}, _from, state) do
+    {due, pending} =
+      Enum.split_with(state.timers, fn {_ref, {_target, message, _}} -> message == tag end)
+
+    Enum.each(due, fn {_ref, {target, message, _}} -> send(target, message) end)
+    {:reply, length(due), %{state | timers: Map.new(pending)}}
   end
 
   def handle_call({:set_time, time}, _from, state) when time >= state.now,

@@ -92,14 +92,28 @@ defmodule Aikido.TerminalTaskDeliveryDeadlineTest do
     if context[:native_runtime] do
       instance = Aikido.TerminalTaskDeliveryDeadlineTest.Instance
 
-      runtime =
-        start_supervised!({Aikido, name: instance, durable: AikidoTest.Case.durable_options()})
+      {durable, clock} =
+        if context[:run_deadline_race] do
+          clock = start_supervised!({Aikido.AttemptTimingTest.Manual, self()})
+
+          durable = [
+            data_dir: Path.join(context.tmp_dir, "durable"),
+            scope_adapter: AikidoTest.DurableScopeAuthority,
+            timing: {Aikido.AttemptTimingTest.Manual, clock}
+          ]
+
+          {durable, clock}
+        else
+          {AikidoTest.Case.durable_options(), nil}
+        end
+
+      runtime = start_supervised!({Aikido, name: instance, durable: durable})
 
       register_join(runtime)
       attempts = Process.whereis(Aikido.task_supervisor_name(instance))
       assert is_pid(attempts)
       register_join(attempts)
-      %{instance: instance, runtime: runtime, attempts: attempts}
+      %{instance: instance, runtime: runtime, attempts: attempts, clock: clock}
     else
       :ok
     end
@@ -179,7 +193,14 @@ defmodule Aikido.TerminalTaskDeliveryDeadlineTest do
       send(model, :finish_terminal_task_model)
       assert_receive {:aikido_subscription, ^terminal, %{result: {:ok, state}}}, 5_000
       assert state.team.tasks["expired-worker"].status == :failed
-      assert state.team.tasks["expired-worker"].result == :timeout
+
+      assert %Aikido.AiReact.Errors.RunDeadlineExceeded{
+               deadline_at: ^expired,
+               status: :setup
+             } = state.team.tasks["expired-worker"].result
+
+      worker_error = state.team.tasks["expired-worker"].result
+      assert state.ai.run_metadata.task.result == worker_error
       assert state.ai.status == :completed
       assert state.ai.error == nil
       assert state.ai.deadline_at == nil
@@ -188,7 +209,8 @@ defmodule Aikido.TerminalTaskDeliveryDeadlineTest do
 
       text = messages |> Enum.flat_map(& &1.content) |> Enum.map_join("\n", &(&1.text || ""))
       assert text =~ "Task expired-worker from worker failed"
-      assert text =~ "does not specify which timer fired"
+      assert text =~ Exception.message(worker_error)
+      refute text =~ "does not specify which timer fired"
       assert_receive {:DOWN, ^model_down, :process, ^model, _}, 5_000
 
       assert {:ok, _receipt} = Domain.terminal_stop(parent)
@@ -371,7 +393,16 @@ defmodule Aikido.TerminalTaskDeliveryDeadlineTest do
       assert_receive {:aikido_subscription, ^terminal, %{result: {:ok, failed}}}, 5_000
       assert failed.request_id == request
       assert failed.deadline_at == deadline
-      assert %Aikido.AiReact.Errors.ProviderRequestFailed{timeout_phase: :deadline} = failed.error
+
+      assert match?(
+               %Aikido.AiReact.Errors.ProviderRequestFailed{timeout_phase: :deadline},
+               failed.error
+             ) ||
+               match?(
+                 %Aikido.AiReact.Errors.RunDeadlineExceeded{deadline_at: ^deadline},
+                 failed.error
+               )
+
       assert_receive {:DOWN, ^original_down, :process, ^original_model, _reason}, 5_000
     end)
   end
@@ -412,10 +443,131 @@ defmodule Aikido.TerminalTaskDeliveryDeadlineTest do
 
       assert_receive {:aikido_subscription, ^terminal, %{result: {:ok, failed}}}, 5_000
       assert failed.status == :failed
-      assert failed.error == :timeout
+
+      assert failed.error == :timeout ||
+               match?(
+                 %Aikido.AiReact.Errors.RunDeadlineExceeded{deadline_at: ^expired},
+                 failed.error
+               )
+
       assert failed.deadline_at == expired
       refute_received {:terminal_task_model, _model, _messages}
     end)
+  end
+
+  for bound? <- [false, true] do
+    @tag :native_runtime
+    @tag :run_deadline_race
+    @tag :tmp_dir
+    test "D1: a task timeout after run expiry uses the bound=#{bound?} delivery contract", ctx do
+      alias Aikido.AttemptTimingTest.Manual
+      alias Aikido.AiReact.Errors.RunDeadlineExceeded
+
+      assert_runtime_retires(ctx, fn ->
+        actor = if unquote(bound?), do: %{id: "deadline-coordinator"}, else: nil
+        scope = [actor: actor]
+
+        parent =
+          Domain.terminal_start!(
+            %{id: unique_id("post-deadline"), llm_opts: [observer: self()]},
+            scope
+          )
+
+        parent_down = register_join(parent.pid)
+        parent_pid = parent.pid
+        Domain.terminal_ensure_member!(parent, %{member: :worker}, scope)
+        worker = Domain.terminal_inspect!(parent, scope).team.members.worker
+        worker_down = register_join(worker)
+        deadline = Manual.system_ms(ctx.clock) + 100
+
+        {:ok, request} =
+          Aikido.AI.ask(parent.pid, "Wait for the child",
+            actor: actor,
+            metadata: %{aikido_deadline_at: deadline},
+            context: %{aikido_attempt_timing: {Manual, ctx.clock}}
+          )
+
+        assert_receive {:terminal_task_model, original_model, _}, 5_000
+        original_down = register_join(original_model)
+
+        assert_receive {:armed, ^parent_pid,
+                        run_tag = {:scheduled_signal, %Aikido.Signal{type: "ai.react.deadline"}},
+                        100},
+                       5_000
+
+        Domain.terminal_assign_task!(
+          parent,
+          %{
+            member: :worker,
+            task_id: "deadline-child",
+            mode: :background,
+            notify: :self,
+            timeout_ms: 100,
+            payload: %{text: "Hold until the native task timeout", llm_opts: [observer: self()]}
+          },
+          scope
+        )
+
+        assert_receive {:terminal_task_model, worker_model, _}, 5_000
+        worker_model_down = register_join(worker_model)
+
+        assert_receive {:armed, ^parent_pid,
+                        task_tag =
+                          {:scheduled_signal,
+                           %Aikido.Signal{type: "aikido.ash.team.task.timeout"}}, 100},
+                       5_000
+
+        # Deliver the real registered timers in the ordering the incident requires.
+        Manual.advance_without_delivery(ctx.clock, 100)
+        assert 1 = Manual.fire(ctx.clock, run_tag)
+
+        failed =
+          AikidoTest.AgentWait.await_state_value(
+            parent.pid,
+            fn runtime ->
+              ai = runtime.agent.state.ai
+              if ai.status == :failed, do: ai
+            end,
+            timeout: 5_000
+          )
+
+        assert failed.request_id == request
+        assert %RunDeadlineExceeded{} = failed.error
+        assert_receive {:DOWN, ^original_down, :process, ^original_model, _}, 5_000
+        assert 1 = Manual.fire(ctx.clock, task_tag)
+
+        AikidoTest.AgentWait.await_state_value(
+          parent.pid,
+          fn runtime ->
+            if runtime.agent.state.team.tasks["deadline-child"].status == :failed, do: :failed
+          end,
+          timeout: 5_000
+        )
+
+        assert_receive {:DOWN, ^worker_model_down, :process, ^worker_model, _}, 5_000
+
+        if unquote(bound?) do
+          ai = Domain.terminal_inspect!(parent, scope).ai
+          assert ai.status == :failed
+          assert ai.request_id == request
+          assert %RunDeadlineExceeded{} = ai.error
+          refute_received {:terminal_task_model, _, _}
+        else
+          assert_receive {:terminal_task_model, late_model, _}, 5_000
+          late_down = register_join(late_model)
+          ai = Domain.terminal_inspect!(parent, scope).ai
+          assert ai.request_id == "task-result/deadline-child"
+          assert ai.deadline_at == nil
+          assert ai.status == :running
+          assert {:ok, _} = Domain.terminal_stop(parent, scope)
+          assert_receive {:DOWN, ^late_down, :process, ^late_model, _}, 5_000
+        end
+
+        if unquote(bound?), do: assert(match?({:ok, _}, Domain.terminal_stop(parent, scope)))
+        assert_receive {:DOWN, ^parent_down, :process, ^parent_pid, _}, 5_000
+        assert_receive {:DOWN, ^worker_down, :process, ^worker, _}, 5_000
+      end)
+    end
   end
 
   defp assert_runtime_retires(ctx, assertions) do

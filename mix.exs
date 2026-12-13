@@ -97,6 +97,7 @@ defmodule Aikido.MixProject do
           "guides/ash-integration.md",
           "guides/teams.md",
           "guides/runtime-patterns.md",
+          "documentation/architecture/run-deadlines.md",
           "guides/ai-proxy.md",
           "guides/multi-tenancy.md"
         ],
@@ -111,6 +112,7 @@ defmodule Aikido.MixProject do
         {"guides/ash-integration.md", title: "Ash Integration"},
         {"guides/teams.md", title: "Teams"},
         {"guides/runtime-patterns.md", title: "Runtime Patterns"},
+        {"documentation/architecture/run-deadlines.md", title: "Absolute AI Run Deadlines"},
         {"guides/ai-proxy.md", title: "Native Model Proxy"},
         {"guides/multi-tenancy.md", title: "Multi-Tenancy"},
         {"examples/agent_app/README.md", title: "Example Application", filename: "example-app"},

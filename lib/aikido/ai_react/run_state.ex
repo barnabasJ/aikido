@@ -19,8 +19,21 @@ defmodule Aikido.AiReact.RunState do
       |> append_opening_messages(UserMessage.content(data.query, data[:content_parts] || []))
       |> reset_run(data, configuration)
       |> request_tool_setup()
+      |> arm_run_deadline()
     end
   end
+
+  defp arm_run_deadline({:ok, %{deadline_at: deadline} = state, directives})
+       when is_integer(deadline) do
+    timer = %Aikido.AiReact.Directives.CheckRunDeadline{
+      request_id: state.request_id,
+      deadline_at: deadline
+    }
+
+    {:ok, state, [timer | directives]}
+  end
+
+  defp arm_run_deadline(result), do: result
 
   @doc "Resolve todo-dependent run status and discard finished-run resources in a planned transition."
   def resolve_run_outcome(result, input, options \\ [])

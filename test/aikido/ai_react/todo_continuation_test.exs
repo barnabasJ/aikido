@@ -240,7 +240,12 @@ defmodule Aikido.TodoContinuationTest do
     assert_receive {:verifier, verifier, "proposal", _, _}, 5_000
     monitor = Process.monitor(verifier)
 
-    assert {:error, :timeout} = Task.await(task, 5_000)
+    assert {:error, error} = Task.await(task, 5_000)
+    deadline = opts[:metadata].aikido_deadline_at
+
+    assert error == :timeout ||
+             match?(%Aikido.AiReact.Errors.RunDeadlineExceeded{deadline_at: ^deadline}, error)
+
     assert_receive {:DOWN, ^monitor, :process, ^verifier, _}, 5_000
   end
 
