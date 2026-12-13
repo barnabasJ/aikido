@@ -7,30 +7,30 @@ run. A nil value leaves the run unbounded. Attempt timeouts remain independent.
 ## Start and timer chain
 
 `Aikido.AI.ask/3` → `Aikido.AgentServer.call/4` → the native slice action
-`Aikido.AiReact.Actions.Ask.run/3` → `Aikido.AiReact.RunState.begin_run/2`.
+[`Aikido.AiReact.Actions.Ask.run/3`][ask-implementation] → `Aikido.AiReact.RunState.begin_run/2`.
 The run adopts the request ID and caller instant. Only a new run with an integer
 deadline returns `Aikido.AiReact.Directives.CheckRunDeadline` beside tool setup.
 `Aikido.AiReact.HookQueue.queue_event_hooks/3` releases the deadline directive
 before lifecycle-hook gates. A synchronous `run_started` hook cannot defer it.
-A new run opened by `Aikido.AiReact.Actions.Deliver.run/3` uses the same path.
+A new run opened by [`Aikido.AiReact.Actions.Deliver.run/3`][deliver-implementation] uses the same path.
 A waiting run resumed by delivery retains its original timer and instant.
 
 `CheckRunDeadline.exec/3` reads time at the effect boundary. It uses the trusted
 transient `aikido_attempt_timing` scope capability when supplied, or
-`Aikido.Durable.timing/1` for the runtime clock. It performs no state read or
+[`Aikido.Durable.timing/1`][runtime-clock] for the runtime clock. It performs no state read or
 state write. If the instant is still future, it calls
 `Aikido.AiReact.AttemptTiming.schedule_at/4`. The production backend calls
 `Process.send_after/3`. The scheduled `ai.react.deadline` signal contains the
 request ID and original instant, with no expiry observation yet.
 
-The internal route calls `Aikido.AiReact.Actions.Deadline.run/3`. It rejects a
+The internal route calls [`Aikido.AiReact.Actions.Deadline.run/3`][deadline-implementation]. It rejects a
 stale request, a different instant, a terminal run, or a run already settling a
 terminal hook. Otherwise it returns `CheckRunDeadline` again. The directive
 reads wall time again. If the timer fired early, it schedules the remaining
 delay against the same instant. It cannot grant a new allowance.
 
 If the instant has passed, `CheckRunDeadline.exec/3` calls
-`Aikido.Directives.Emit.exec/3` with an observed expiry. The same internal action
+[`Aikido.Directives.Emit.exec/3`][emit-implementation] with an observed expiry. The same internal action
 correlates it again and adopts `:failed` with
 `Aikido.AiReact.Errors.RunDeadlineExceeded{deadline_at, status}`. The error
 records the active status before expiry. All reducer decisions remain pure;
@@ -65,9 +65,9 @@ persistent state. There is no public mid-run binding API.
 
 ## Restore
 
-`Aikido.AiReact.Slice.externalize/1` →
+[`Aikido.AiReact.Slice.externalize/1`][checkpoint-externalize] →
 `Aikido.AiReact.Checkpoint.externalize/1` retains diagnostic `deadline_at` while
-removing transient data. Saved-state `Aikido.AiReact.Slice.reinstate/1` →
+removing transient data. Saved-state [`Aikido.AiReact.Slice.reinstate/1`][checkpoint-reinstate] →
 `Aikido.AiReact.Checkpoint.reinstate/3` keeps the existing interruption rule:
 `:setup`, `:running` and `:waiting` become `:failed` with `:interrupted`.
 Restoration returns no timer directive and replays no work. A late old expiry
@@ -84,12 +84,12 @@ adds no member metadata, workflow timer, reaper or application dependency pin.
 `Aikido.Team.TaskDelivery.conversation_message_for_task_result/1` →
 `Aikido.Team.Delivery.directive/5` has two existing paths:
 
-- With an authenticated execution scope, `Aikido.Team.Directives.Deliver.exec/3`
+- With an authenticated execution scope, [`Aikido.Team.Directives.Deliver.exec/3`][team-delivery-implementation]
   calls `Aikido.Signal.Delivery.send/5`. Receiver admission calls
   `Aikido.Team.Delivery.permitted?/4`. A result captured for an active receiving
   run requires that same run to remain active. A failed receiver rejects it.
-- Without that scope, delivery uses `Aikido.Directives.Emit.exec/3`.
-  `Aikido.AiReact.Actions.Deliver.run/3` can open a new run on an idle or failed
+- Without that scope, delivery uses [`Aikido.Directives.Emit.exec/3`][emit-implementation].
+  [`Aikido.AiReact.Actions.Deliver.run/3`][deliver-implementation] can open a new run on an idle or failed
   receiver. Terminal task metadata omits the top-level deadline. A new run can
   therefore be unbounded until application teardown. This is the D1 acceptance
   risk; the generic idle-delivery contract remains unchanged.
@@ -98,3 +98,12 @@ The tests cover the post-deadline task-timeout ordering in both paths and join
 model and member processes after stop. Their existence is not an execution
 receipt. Application incident closure requires their executed results and the
 application's actual identity and teardown path.
+
+[ask-implementation]: https://github.com/barnabasJ/aikido/blob/f4259333a3ab1ae952127e209f437be579e2cdab/lib/aikido/ai_react/actions/ask.ex#L7
+[deliver-implementation]: https://github.com/barnabasJ/aikido/blob/f4259333a3ab1ae952127e209f437be579e2cdab/lib/aikido/ai_react/actions/deliver.ex#L18
+[runtime-clock]: https://github.com/barnabasJ/aikido/blob/f4259333a3ab1ae952127e209f437be579e2cdab/lib/aikido/durable.ex#L368
+[deadline-implementation]: https://github.com/barnabasJ/aikido/blob/f4259333a3ab1ae952127e209f437be579e2cdab/lib/aikido/ai_react/actions/deadline.ex#L11
+[emit-implementation]: https://github.com/barnabasJ/aikido/blob/f4259333a3ab1ae952127e209f437be579e2cdab/lib/aikido/directives/emit.ex#L29
+[checkpoint-externalize]: https://github.com/barnabasJ/aikido/blob/f4259333a3ab1ae952127e209f437be579e2cdab/lib/aikido/ai_react/slice.ex#L520
+[checkpoint-reinstate]: https://github.com/barnabasJ/aikido/blob/f4259333a3ab1ae952127e209f437be579e2cdab/lib/aikido/ai_react/slice.ex#L537
+[team-delivery-implementation]: https://github.com/barnabasJ/aikido/blob/f4259333a3ab1ae952127e209f437be579e2cdab/lib/aikido/team/directives/deliver.ex#L54
