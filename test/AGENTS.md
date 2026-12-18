@@ -4,8 +4,8 @@
 Provide stable, reusable testing patterns for pure agents, AgentServer runtime behavior, and multi-agent flows.
 
 ## Runtime Baseline
-- Elixir `~> 1.19`
-- OTP `28+` (release QA baseline)
+- Elixir `~> 1.20 and >= 1.20.5` (1.20.5 or later, below 2.0)
+- OTP `29.2+` (release QA baseline)
 
 ## Commands
 - `mix test`

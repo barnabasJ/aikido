@@ -11,7 +11,7 @@ defmodule Aikido.MixProject do
     [
       app: :aikido,
       version: @version,
-      elixir: "~> 1.19",
+      elixir: "~> 1.20 and >= 1.20.5",
       elixirc_paths: elixirc_paths(Mix.env()),
       test_ignore_filters: ["test/fixtures/legacy_checkpoint/generate.exs"],
       consolidate_protocols: Mix.env() != :test,

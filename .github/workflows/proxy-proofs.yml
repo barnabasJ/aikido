@@ -13,8 +13,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: erlef/setup-beam@v1
         with:
-          otp-version: '28.5.0.4'
-          elixir-version: '1.19.5'
+          otp-version: '29.2'
+          elixir-version: '1.20.5'
       - uses: ./.github/actions/setup-proxy-lean
       - run: MIX_ENV=test mix deps.get --check-locked
       - run: MIX_ENV=test mix test test/aikido/ai/proxy/laws --only laws --max-cases 1
