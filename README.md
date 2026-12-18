@@ -14,7 +14,7 @@ snapshots, and recovery.
 
 ## Installation
 
-Aikido requires Elixir 1.19 and OTP 28 or later.
+Aikido requires Elixir 1.20.5 and OTP 29.2 or later.
 
 ```elixir
 {:aikido, git: "git@github.com:barnabasJ/aikido.git", branch: "main"}

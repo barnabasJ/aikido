@@ -1,6 +1,6 @@
 # Contributing
 
-Use Elixir 1.19 and OTP 28 or later. Install dependencies with `mix deps.get`.
+Use Elixir 1.20.5 and OTP 29.2 or later. Install dependencies with `mix deps.get`.
 The repository's `AGENTS.md` defines its architecture and implementation standards;
 `test/AGENTS.md` covers async helpers.
 

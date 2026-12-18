@@ -5,7 +5,7 @@ defmodule AgentExamples.MixProject do
     [
       app: :agent_examples,
       version: "0.1.0",
-      elixir: "~> 1.19",
+      elixir: "~> 1.20 and >= 1.20.5",
       consolidate_protocols: Mix.env() != :test,
       deps: [
         {:aikido, path: "../.."},

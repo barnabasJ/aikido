@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require Elixir 1.20.5 and OTP 29.2; run normal CI and required proxy proofs on this selected toolchain.
+
 - Enforce seeded absolute AI run deadlines during setup, execution and waiting,
   including waiting without an I/O attempt. Report whole-run expiry as
   `RunDeadlineExceeded`, preserve attempt timeout causes and interrupted restore,

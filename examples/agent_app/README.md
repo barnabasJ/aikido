@@ -204,7 +204,7 @@ mix test
 iex -S mix
 ```
 
-Elixir 1.19 and OTP 28 or later are required. The app includes `Aikido` in its supervision tree, starting the default
+Elixir 1.20.5 and OTP 29.2 or later are required. The app includes `Aikido` in its supervision tree, starting the default
 `Aikido.Default` runtime. Agent resources use it automatically. The demo prints results and stops
 its own agents, so it can be run repeatedly. It reserves IDs beginning `demo-`.
 

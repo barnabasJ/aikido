@@ -25,8 +25,8 @@ does not permit other runtime effects inside reducers.
 - Never use debug helpers such as `:sys.replace_state/2` in normal runtime code. If a state update is needed, expose a routed action that updates state through the agent pipeline.
 
 ## Runtime Baseline
-- Elixir `~> 1.19`
-- OTP `28+` (release QA baseline)
+- Elixir `~> 1.20 and >= 1.20.5` (1.20.5 or later, below 2.0)
+- OTP `29.2+` (release QA baseline)
 
 ## Commands
 - `mix test` (full suite; no default tag exclusions)
