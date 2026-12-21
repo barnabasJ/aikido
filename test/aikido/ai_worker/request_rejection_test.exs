@@ -265,6 +265,66 @@ defmodule Aikido.AiWorker.RequestRejectionTest do
     assert {:ok, nil} = Aikido.AgentServer.state(ctx.worker, &{:ok, &1.agent.state.ai.request_id})
   end
 
+  test "native request processing reports the runtime failure while an unrelated run is active",
+       ctx do
+    manual =
+      Aikido.AiReact.Signals.Ask.new!(
+        %{query: "unrelated active run", request_id: "manual"},
+        scope: scope(ctx.receiver)
+      )
+
+    :ok = Aikido.AgentServer.cast(ctx.worker, manual)
+    assert_receive {:worker_provider, provider, _messages}, 5_000
+    assert {:ok, active} = active_run(ctx.worker)
+    assert active == %{status: :running, request_id: "manual"}
+
+    ask =
+      Aikido.AiReact.Signals.Ask.new!(
+        %{query: "private-concurrent-request-payload", request_id: "concurrent"},
+        scope: scope(ctx.receiver)
+      )
+
+    assert %Aikido.Signal{type: "harness.ai.request_rejected", data: data, scope: scope} =
+             result =
+             Aikido.AiWorker.RequestAdmission.request(ctx.worker, ask, %{
+               task_id: "concurrent",
+               member: :worker,
+               attempt: "concurrent-attempt"
+             })
+
+    assert scope == scope(ctx.receiver)
+
+    assert data == %{
+             task_id: "concurrent",
+             member: :worker,
+             attempt: "concurrent-attempt",
+             failure: :runtime
+           }
+
+    refute inspect(result, limit: :infinity) =~ "private-concurrent-request-payload"
+
+    guidance =
+      Aikido.AiWorker.Errors.RequestRejected.exception(failure: data.failure)
+      |> Exception.message()
+
+    assert guidance =~ "could not admit"
+    refute guidance =~ "request input"
+
+    assert {:ok, ^active} = active_run(ctx.worker)
+
+    assert {:ok, %{pending: nil, queue: []}} =
+             Aikido.AgentServer.state(ctx.worker, &{:ok, &1.agent.state.work})
+
+    refute_receive {:worker_provider, _, _}
+
+    send(provider, {:provider_result, {:ok, Responses.final_answer_response("manual done")}})
+
+    await_state_value(ctx.worker, fn runtime ->
+      ai = runtime.agent.state.ai
+      if ai.request_id == "manual" && ai.status == :completed, do: ai
+    end)
+  end
+
   test "actual owner loss remains ambiguous rather than reporting admission rejection", ctx do
     pid =
       spawn(fn ->
@@ -295,6 +355,9 @@ defmodule Aikido.AiWorker.RequestRejectionTest do
   end
 
   defp scope(actor), do: %{actor: actor, tenant: "request-rejection"}
+
+  defp active_run(pid),
+    do: Aikido.AgentServer.state(pid, &{:ok, Map.take(&1.agent.state.ai, [:status, :request_id])})
 
   defp message_text(messages),
     do: messages |> Enum.flat_map(& &1.content) |> Enum.map_join("\n", &(&1.text || ""))

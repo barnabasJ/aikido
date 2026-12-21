@@ -12,7 +12,7 @@ defmodule Aikido.AI do
   - `ask/3` — fire-and-forget launch. Synchronously sends the
     `"ai.react.ask"` signal via `Aikido.AgentServer.call/4`; returns
     `{:ok, request_id}` once the run is launched, or `{:error, reason}`
-    if the action rejected (e.g. `:busy`, `:no_model`). Does *not*
+    if the action rejected (e.g. `Aikido.AiReact.Errors.RunBusy`, `:no_model`). Does *not*
     subscribe to anything — observers are out-of-band.
   - `ask_sync/3` — convenience that subscribes for the terminal
     `:completed` / `:failed` transition before launching the run,
@@ -77,8 +77,8 @@ defmodule Aikido.AI do
 
     * `ask_sync/3` waits for a subscription notification. It subscribes before launching to avoid missing completion.
     * Only one run may be active per agent; concurrent `ask/3`
-      while `:setup` or `:running` returns the action's `{:error, :busy}` chain
-      error verbatim through `Aikido.AgentServer.call/4`.
+      while `:setup` or `:running` rejects with `Aikido.AiReact.Errors.RunBusy`
+      wrapped in `Ash.Error.Invalid` through `Aikido.AgentServer.call/4`.
   """
 
   @default_await_timeout 30_000
@@ -106,8 +106,8 @@ defmodule Aikido.AI do
   Launch a ReAct run on `pid`. Pure fire-and-forget — does not
   subscribe. Returns `{:ok, request_id}` once the run is in flight.
 
-  Action-level rejections (`:busy`, `:no_model`) come back through
-  `call/4`'s chain-error path wrapped in the framework's standard
+  Action-level rejections (`Aikido.AiReact.Errors.RunBusy`, `:no_model`) come back
+  through `call/4`'s chain-error path wrapped in the framework's standard
   error pipeline.
   """
   @spec ask(GenServer.server(), String.t(), opts()) ::
