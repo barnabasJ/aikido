@@ -252,7 +252,7 @@ defmodule Aikido.AITest do
       assert ai.error == :rate_limited
     end
 
-    test("second ask while running returns the action's :busy chain error", ctx) do
+    test("second ask while running returns a typed RunBusy invalid error", ctx) do
       test_pid = self()
 
       expect(ReqLLM.Generation, :generate_text, fn _model, _messages, _opts ->
@@ -270,8 +270,32 @@ defmodule Aikido.AITest do
       pid = start_test_server(ctx, Aikido.AITest.MathAgent)
       task = Task.async(fn -> Aikido.AI.ask_sync(pid, "first", timeout: 5000) end)
       assert_receive {:running, llm_pid}, 1000
-      assert {:error, %Ash.Error.Unknown{} = error} = Aikido.AI.ask(pid, "second")
-      assert Exception.message(error) =~ "busy"
+      active_request_id = read_ai(pid).request_id
+      assert is_binary(active_request_id)
+
+      assert {:error,
+              %Ash.Error.Invalid{
+                errors: [
+                  %Aikido.AiReact.Errors.RunBusy{
+                    status: :running,
+                    request_id: ^active_request_id
+                  } = busy_error
+                ]
+              } = error} = Aikido.AI.ask(pid, "second")
+
+      assert Aikido.Error.splode_error?(error)
+      assert Ash.Error.to_error_class(error) == error
+      assert Exception.message(busy_error) =~ "running"
+      assert Exception.message(busy_error) =~ active_request_id
+      assert AshAi.ToToolError.to_tool_error(busy_error) == Exception.message(busy_error)
+
+      assert %{
+               code: "ai_run_busy",
+               vars: %{status: :running, request_id: ^active_request_id}
+             } = AshLua.Error.to_error(busy_error)
+
+      assert read_ai(pid).status == :running
+      assert read_ai(pid).request_id == active_request_id
       send(llm_pid, :release)
       assert {:ok, "done"} = Task.await(task, 1000)
 

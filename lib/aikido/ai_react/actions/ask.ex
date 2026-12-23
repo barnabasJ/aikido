@@ -1,9 +1,12 @@
 defmodule Aikido.AiReact.Actions.Ask do
   @moduledoc "Starts a configured run, rejecting concurrent setup or model work."
   use Ash.Resource.Actions.Implementation
-  alias Aikido.AiReact.{RunState, RunCaller}
+  alias Aikido.AiReact.Errors.RunBusy
+  alias Aikido.AiReact.{RunCaller, RunState}
 
-  @impl true
+  @impl Ash.Resource.Actions.Implementation
+  @spec run(input :: Ash.ActionInput.t(), opts :: keyword(), context :: map()) ::
+          {:ok, %Aikido.Types.ActionResult{}} | {:error, term()}
   def run(input, _opts, _context) do
     with {:ok, state, directives} <- prepare_requested_run(input) do
       changes =
@@ -36,7 +39,7 @@ defmodule Aikido.AiReact.Actions.Ask do
     slice = input.arguments.state
 
     if slice.status in [:setup, :running] do
-      {:error, :busy}
+      {:error, RunBusy.exception(status: slice.status, request_id: slice.request_id)}
     else
       RunState.begin_run(data, slice)
     end

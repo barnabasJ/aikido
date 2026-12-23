@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Return typed `Aikido.AiReact.Errors.RunBusy` (`class: :invalid`) through the
+  Ash error pipeline when `Aikido.AiReact.Actions.Ask` rejects a concurrent run
+  in `:setup` or `:running`, preserving active run state, `status` and
+  `request_id`.
+
 - Require Elixir 1.20.5 and OTP 29.2; run normal CI and required proxy proofs on this selected toolchain.
 
 - Enforce seeded absolute AI run deadlines during setup, execution and waiting,

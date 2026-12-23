@@ -32,11 +32,27 @@ defmodule Aikido.ReactSetupTest do
     task = Task.async(fn -> Aikido.AI.ask_sync(pid, "initial", opts) end)
     assert_receive {:preparing, worker}, 5_000
 
-    assert {:ok, %{status: :setup} = setup} =
+    assert {:ok, %{status: :setup, request_id: active_request_id} = setup} =
              Aikido.AgentServer.state(pid, &{:ok, &1.agent.state.ai})
 
     refute_received {:model_started, _}
-    assert {:error, _} = Aikido.AI.ask(pid, "another start", opts)
+
+    assert {:error,
+            %Ash.Error.Invalid{
+              errors: [
+                %Aikido.AiReact.Errors.RunBusy{
+                  status: :setup,
+                  request_id: ^active_request_id
+                } = busy_error
+              ]
+            } = error} = Aikido.AI.ask(pid, "another start", opts)
+
+    assert Aikido.Error.splode_error?(error)
+    assert Exception.message(busy_error) =~ "setup"
+    assert Exception.message(busy_error) =~ active_request_id
+
+    assert {:ok, %{status: :setup, request_id: ^active_request_id}} =
+             Aikido.AgentServer.state(pid, &{:ok, &1.agent.state.ai})
 
     replace_context = Aikido.Signal.new!("ai.react.replace_context", %{messages: []})
 

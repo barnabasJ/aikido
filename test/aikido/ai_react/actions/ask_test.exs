@@ -142,18 +142,35 @@ defmodule Aikido.AiReact.AskTest do
     assert changes.tool_results_received == []
   end
 
-  test "rejects a concurrent ask while the slice is :running" do
-    slice = %{idle_slice() | status: :running, request_id: "req_inflight"}
+  test "rejects a concurrent ask while the slice is :setup or :running with a typed RunBusy error" do
+    for status <- [:setup, :running] do
+      slice = %{idle_slice() | status: status, request_id: "req_inflight"}
 
-    assert {:error, %Ash.Error.Unknown{}} =
-             then(ask_signal(), fn signal ->
-               Aikido.AiReact.Slice
-               |> Ash.ActionInput.for_action(:ask, Map.put(signal.data || %{}, :state, slice),
-                 context: %{aikido: Map.put(%{}, :signal, signal)},
-                 skip_unknown_inputs: [:*]
-               )
-               |> Ash.run_action()
-             end)
+      assert {:error,
+              %Ash.Error.Invalid{
+                errors: [
+                  %Aikido.AiReact.Errors.RunBusy{status: ^status, request_id: "req_inflight"} =
+                    error
+                ]
+              }} =
+               then(ask_signal(), fn signal ->
+                 Aikido.AiReact.Slice
+                 |> Ash.ActionInput.for_action(:ask, Map.put(signal.data || %{}, :state, slice),
+                   context: %{aikido: Map.put(%{}, :signal, signal)},
+                   skip_unknown_inputs: [:*]
+                 )
+                 |> Ash.run_action()
+               end)
+
+      assert Exception.message(error) =~ to_string(status)
+      assert Exception.message(error) =~ "req_inflight"
+      assert AshAi.ToToolError.to_tool_error(error) == Exception.message(error)
+
+      assert %{
+               code: "ai_run_busy",
+               vars: %{status: ^status, request_id: "req_inflight"}
+             } = AshLua.Error.to_error(error)
+    end
   end
 
   test "requires initialized state before opening a run" do
