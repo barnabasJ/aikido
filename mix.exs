@@ -198,7 +198,7 @@ defmodule Aikido.MixProject do
       {:mimic, "~> 2.0", only: :test},
       {:lynx,
        git: "https://github.com/josevalim/lynx.git",
-       ref: "40ca512f77070284248e88b3dbbaa26ee71f9535",
+       ref: "99c1a5b16c83f6b572f2fdbce60f373784cbb670",
        only: :test},
       {:stream_data, "~> 1.4"},
       {:mix_test_interactive, "~> 5.1", only: :dev, runtime: false}
