@@ -230,7 +230,7 @@ defmodule Aikido.AiReact.Directives.LLMCall do
 
   defp model_timeout(d), do: d.options.model_timeout_ms
 
-  defp streaming?(d), do: d.options.streaming && d.mode != :handoff
+  defp streaming?(d), do: d.options.streaming
 
   defp prepare_and_request(
          d,
@@ -288,6 +288,19 @@ defmodule Aikido.AiReact.Directives.LLMCall do
     else
       d.client.generate_text(model, messages, options)
     end
+  end
+
+  # A handoff summary replaces the conversation instead of extending it, so its
+  # deltas are not transcript and the slice does not adopt stream batches while
+  # the handoff is pending. The stream is consumed locally: progress, deadline
+  # and cancellation still bound the attempt, and the assembled response is
+  # delivered as the handoff document.
+  defp stream_delivery(%LLMCall{mode: :handoff}, _attempt, _pid, _source, _scope, _notify, _, _) do
+    %{
+      submit: fn _text, _thinking, sequence -> {:ok, sequence} end,
+      poll: fn _sequence -> :ok end,
+      await: fn _sequence -> :ok end
+    }
   end
 
   defp stream_delivery(d, attempt, pid, source, scope, notify, timing, budget) do

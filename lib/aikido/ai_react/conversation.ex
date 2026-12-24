@@ -45,6 +45,7 @@ defmodule Aikido.AiReact.Conversation do
       context: context,
       estimated_tokens: estimated_tokens,
       last_input_tokens: nil,
+      last_input_estimate: nil,
       last_input_shape: nil,
       # The replaced history no longer exists in the context; the accepted
       # window (messages appended since the consuming side last observed the
@@ -104,19 +105,64 @@ defmodule Aikido.AiReact.Conversation do
     content_tokens + tool_calls_tokens + name_tokens + id_tokens + @entry_overhead_tokens
   end
 
-  @doc "Use the greater of the cached conversation estimate and the last provider input count."
-  def input_token_count(state),
-    do: max(Map.get(state, :last_input_tokens) || 0, Map.get(state, :estimated_tokens, 0))
+  @doc """
+  Project the input size of the next model request.
 
-  @doc "Read a positive input-token count from native provider usage metadata."
+  With a provider-measured input count and the conversation estimate recorded
+  when that count was adopted, the projection is the measured count plus the
+  estimated growth appended since. Content the estimate covers but the provider
+  never received (for example thinking that an encoder drops) therefore cannot
+  inflate the projection, while providers that replay such content report it in
+  their own count. Without a measurement, or with a measurement whose estimate
+  was not recorded, the greater of the measurement and the estimate applies.
+  """
+  def input_token_count(state) do
+    estimated = Map.get(state, :estimated_tokens, 0)
+
+    case {Map.get(state, :last_input_tokens), Map.get(state, :last_input_estimate)} do
+      {measured, at_measurement} when is_integer(measured) and is_integer(at_measurement) ->
+        measured + max(estimated - at_measurement, 0)
+
+      {measured, _} ->
+        max(measured || 0, estimated)
+    end
+  end
+
+  @doc """
+  Read the full positive prompt-token count from native provider usage metadata.
+
+  `ReqLLM.Usage` keeps each provider's counting rule for `:input_tokens`. When
+  it reports that input excludes prompt-cache reads and writes, those counters
+  are added so the result is the whole prompt the provider measured.
+  """
   def provider_input_tokens(usage) when is_map(usage) do
-    case usage[:input_tokens] || usage["input_tokens"] do
-      value when is_integer(value) and value > 0 -> value
-      _ -> nil
+    normalized = ReqLLM.Usage.normalize(usage)
+
+    case Map.get(normalized, :input_tokens) do
+      input when is_integer(input) and input >= 0 ->
+        positive_count(input + uncounted_cache_tokens(normalized))
+
+      _ ->
+        nil
     end
   end
 
   def provider_input_tokens(_), do: nil
+
+  defp uncounted_cache_tokens(%{input_includes_cached: false} = usage),
+    do: cache_count(usage, :cache_read_tokens) + cache_count(usage, :cache_write_tokens)
+
+  defp uncounted_cache_tokens(_usage), do: 0
+
+  defp cache_count(usage, key) do
+    case Map.get(usage, key) do
+      count when is_integer(count) and count > 0 -> count
+      _ -> 0
+    end
+  end
+
+  defp positive_count(count) when count > 0, do: count
+  defp positive_count(_count), do: nil
 
   defp estimate_string_tokens(nil), do: 0
 

@@ -153,6 +153,11 @@ defmodule Aikido.AiReact.Slice do
         description "Provider-reported input token count from the latest model response."
       end
 
+      attribute :last_input_estimate, :integer do
+        description "Conversation estimate recorded when the provider input count was adopted; growth beyond it projects the next request."
+        constraints min: 0
+      end
+
       attribute :last_input_shape, :string do
         description "Digest of the provider-visible request shape for the latest model response."
       end

@@ -66,6 +66,79 @@ defmodule Aikido.AiReact.ConversationTest do
              1_500
   end
 
+  test "a provider count with its recorded estimate projects only the growth since it" do
+    state = %{
+      context: Context.new([Context.user("earlier")]),
+      estimated_tokens: 9_000,
+      last_input_tokens: 1_000,
+      last_input_estimate: 6_500
+    }
+
+    assert Conversation.input_token_count(state) == 1_000 + 2_500
+
+    # Estimate below the recorded one (a shrunken context) adds no negative growth.
+    assert Conversation.input_token_count(%{state | estimated_tokens: 6_000}) == 1_000
+
+    # A provider that reports more than the local estimate stays in charge.
+    assert Conversation.input_token_count(%{state | last_input_tokens: 8_000}) == 10_500
+  end
+
+  test "a provider count without a recorded estimate keeps the larger value" do
+    restored = %{
+      context: Context.new([Context.user("earlier")]),
+      estimated_tokens: 9_000,
+      last_input_tokens: 1_000
+    }
+
+    assert Conversation.input_token_count(restored) == 9_000
+    assert Conversation.input_token_count(Map.put(restored, :last_input_estimate, nil)) == 9_000
+
+    assert Conversation.input_token_count(%{restored | last_input_tokens: nil}) == 9_000
+  end
+
+  test "provider input counts include prompt-cache tokens the provider counts separately" do
+    # Anthropic-shaped usage: input excludes cache reads and writes.
+    assert Conversation.provider_input_tokens(%{
+             input_tokens: 300,
+             cache_read_input_tokens: 150_000,
+             cache_creation_input_tokens: 2_000
+           }) == 152_300
+
+    assert Conversation.provider_input_tokens(%{
+             input_tokens: 300,
+             cache_read_tokens: 150_000,
+             cache_write_tokens: 2_000,
+             input_includes_cached: false
+           }) == 152_300
+
+    # OpenAI-shaped usage: input already includes cached tokens.
+    assert Conversation.provider_input_tokens(%{
+             input_tokens: 152_300,
+             prompt_tokens_details: %{cached_tokens: 150_000}
+           }) == 152_300
+
+    assert Conversation.provider_input_tokens(%{input_tokens: 4_400}) == 4_400
+    assert Conversation.provider_input_tokens(%{"input_tokens" => 4_400}) == 4_400
+
+    for missing <- [%{}, %{input_tokens: 0}, %{input_tokens: -1}, %{input_tokens: "4,400"}, nil] do
+      assert Conversation.provider_input_tokens(missing) == nil
+    end
+  end
+
+  test "replacement clears the estimate recorded with the provider count" do
+    state = %{
+      context: Context.new([Context.user("old")]),
+      estimated_tokens: 9_000,
+      last_input_tokens: 1_000,
+      last_input_estimate: 6_500
+    }
+
+    replaced = Conversation.replace_context(state, Context.new([Context.user("new")]))
+    assert replaced.last_input_tokens == nil
+    assert replaced.last_input_estimate == nil
+    assert Conversation.input_token_count(replaced) == replaced.estimated_tokens
+  end
+
   # --- Helpers ---
 
   # Build a chronological ReqLLM.Context from a list of messages. If

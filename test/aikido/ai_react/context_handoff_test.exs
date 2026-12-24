@@ -623,20 +623,25 @@ defmodule Aikido.ContextHandoffTest do
     assert {:ok, "done"} = Task.await(next)
   end
 
-  test "old encoded snapshots default missing retry fields to zero", ctx do
+  test "old encoded snapshots default missing retry and input-estimate fields", ctx do
     pid = start_server(ctx, Agent)
     saved = saved_runtime(pid)
     :ok = Aikido.Durable.stop(Aikido.durable_supervisor_name(ctx.aikido), pid)
     envelope = Aikido.Durable.Snapshot.dump(saved)
     {:ok, binary} = Ash.Type.cast_from_embedded(:binary, envelope["payload"])
     {:ok, stored} = Ash.Type.cast_from_embedded(:term, binary)
+    assert stored |> inspect(limit: :infinity) |> String.contains?("last_input_estimate")
     {:ok, binary} = Ash.Type.dump_to_embedded(:term, remove_retry_fields(stored))
     {:ok, payload} = Ash.Type.dump_to_embedded(:binary, binary)
     legacy = Aikido.Durable.Snapshot.load(%{envelope | "payload" => payload})
     restored = activate_saved(ctx, legacy)
 
-    assert {:ok, %{handoff_regenerations: 0, options: %{handoff_max_regenerations: 0}}} =
-             ai(restored)
+    assert {:ok,
+            %{
+              handoff_regenerations: 0,
+              last_input_estimate: nil,
+              options: %{handoff_max_regenerations: 0}
+            }} = ai(restored)
 
     opts = options(self())
 
@@ -696,7 +701,9 @@ defmodule Aikido.ContextHandoffTest do
       :handoff_regenerations,
       "handoff_regenerations",
       :handoff_max_regenerations,
-      "handoff_max_regenerations"
+      "handoff_max_regenerations",
+      :last_input_estimate,
+      "last_input_estimate"
     ])
     |> Map.new(fn {key, child} -> {key, remove_retry_fields(child)} end)
   end

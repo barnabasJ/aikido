@@ -156,6 +156,91 @@ defmodule Aikido.ProviderPressureTest do
     assert {:ok, "ordinary"} = Task.await(second, 5_000)
   end
 
+  test "prompt-cache reads the provider reports separately still count toward a handoff", ctx do
+    pid = start_server(ctx, Agent)
+    first = ask(pid, "first", options())
+    assert_receive {:provider_request, provider, "offline", _, [_]}, 5_000
+
+    answer(provider, "first answer", %{
+      input_tokens: 100,
+      cache_read_input_tokens: 4_300,
+      output_tokens: 5
+    })
+
+    assert {:ok, "first answer"} = Task.await(first, 5_000)
+    assert {:ok, %{last_input_tokens: 4_400}} = ai(pid)
+
+    next = ask(pid, "new driving query", options())
+    assert_receive {:provider_request, writer, "offline", handoff, []}, 5_000
+    assert text(List.last(handoff)) =~ "ONLY thing your successor receives"
+    answer(writer, "Decision: continue.", %{input_tokens: 4_450})
+    assert_receive {:provider_request, successor, "offline", _fresh, [_]}, 5_000
+    answer(successor, "done", %{input_tokens: 120})
+    assert {:ok, "done"} = Task.await(next, 5_000)
+  end
+
+  test "growth appended after an under-threshold measurement triggers the handoff", ctx do
+    pid = start_server(ctx, Agent)
+    first = ask(pid, "first", options())
+    assert_receive {:provider_request, provider, "offline", _, [_]}, 5_000
+    answer(provider, "first answer", %{input_tokens: 2_500})
+    assert {:ok, "first answer"} = Task.await(first, 5_000)
+    assert {:ok, measured} = ai(pid)
+    assert measured.last_input_tokens == 2_500
+    assert Aikido.AiReact.Conversation.input_token_count(measured) < 4_000
+
+    # About 1_640 estimated tokens: neither this growth with the earlier estimate
+    # nor the measurement alone reaches 4_000 (5_000 - 1_000); their sum does.
+    query = String.duplicate("growth ", 700)
+    next = ask(pid, query, options())
+    assert_receive {:provider_request, writer, "offline", handoff, []}, 5_000
+    assert text(List.last(handoff)) =~ "ONLY thing your successor receives"
+    assert Enum.count(handoff, &(text(&1) == query)) == 1
+    assert {:ok, pending} = ai(pid)
+    assert pending.estimated_tokens < 4_000
+
+    assert pending.last_input_tokens + pending.estimated_tokens - pending.last_input_estimate >=
+             4_000
+
+    answer(writer, "Decision: continue with the native tool.", %{input_tokens: 4_100})
+    assert_receive {:provider_request, successor, "offline", _fresh, [_]}, 5_000
+    answer(successor, "done", %{input_tokens: 120})
+    assert {:ok, "done"} = Task.await(next, 5_000)
+    assert {:ok, %{handoff_count: 1}} = ai(pid)
+  end
+
+  test "thinking the provider did not count does not trigger a handoff once measured", ctx do
+    pid = start_server(ctx, Agent)
+    thinking = String.duplicate("t", 9_000)
+
+    first = ask(pid, "first", options())
+    assert_receive {:provider_request, provider, "offline", _, [_]}, 5_000
+    answer(provider, "first answer", %{input_tokens: 100}, thinking)
+    assert {:ok, "first answer"} = Task.await(first, 5_000)
+    assert {:ok, after_first} = ai(pid)
+    assert after_first.last_input_tokens == 100
+    assert after_first.last_input_estimate < after_first.estimated_tokens
+
+    second = ask(pid, "second", options())
+    assert_receive {:provider_request, provider, "offline", history, [_]}, 5_000
+    assert text(List.last(history)) == "second"
+    answer(provider, "second answer", %{input_tokens: 150}, thinking)
+    assert {:ok, "second answer"} = Task.await(second, 5_000)
+
+    assert {:ok, measured} = ai(pid)
+    # The local estimate alone crosses the 4_000 threshold (5_000 - 1_000)...
+    assert measured.estimated_tokens >= 4_000
+    # ...but the provider-measured input plus growth since does not.
+    assert Aikido.AiReact.Conversation.input_token_count(measured) < 4_000
+
+    third = ask(pid, "third", options())
+    assert_receive {:provider_request, provider, "offline", history, [_]}, 5_000
+    assert text(List.last(history)) == "third"
+    refute Enum.any?(history, &(text(&1) =~ "ONLY thing your successor receives"))
+    answer(provider, "ordinary")
+    assert {:ok, "ordinary"} = Task.await(third, 5_000)
+  end
+
   test "model, client, provider options and real prepared-tool changes invalidate the count",
        ctx do
     variants = [
@@ -339,10 +424,13 @@ defmodule Aikido.ProviderPressureTest do
         streaming: true
       })
 
+    assert {:ok, %{last_input_estimate: recorded}} = ai(pid)
+    assert is_integer(recorded)
+
     second = ask(pid, "stream next", streaming)
     assert_receive {:provider_stream_request, stream, "offline", history, [_]}, 5_000
     assert text(List.last(history)) == "stream next"
-    assert {:ok, %{last_input_tokens: nil}} = ai(pid)
+    assert {:ok, %{last_input_tokens: nil, last_input_estimate: nil}} = ai(pid)
     send(stream, {:provider_stream_answer, "streamed"})
     assert {:ok, "streamed"} = Task.await(second, 5_000)
   end
@@ -356,7 +444,10 @@ defmodule Aikido.ProviderPressureTest do
     assert {:ok, "first answer"} = Task.await(first, 5_000)
     assert :ok = Aikido.Durable.stop(Aikido.durable_supervisor_name(ctx.aikido), pid)
     assert {:ok, restored} = start_test_agent(ctx, Agent, id: id)
-    assert {:ok, %{last_input_tokens: nil, last_input_shape: nil}} = ai(restored)
+
+    assert {:ok, %{last_input_tokens: nil, last_input_estimate: nil, last_input_shape: nil}} =
+             ai(restored)
+
     second = ask(restored, "after restart", options())
     assert_receive {:provider_request, provider, "offline", history, [_]}, 5_000
     assert text(List.last(history)) == "after restart"
@@ -394,7 +485,7 @@ defmodule Aikido.ProviderPressureTest do
     ]
   end
 
-  defp answer(provider, text, usage \\ %{}) do
+  defp answer(provider, text, usage \\ %{}, thinking \\ nil) do
     send(
       provider,
       {:provider_answer,
@@ -403,11 +494,23 @@ defmodule Aikido.ProviderPressureTest do
           id: Ash.UUIDv7.generate(),
           model: "offline",
           context: ReqLLM.Context.new(),
-          message: ReqLLM.Context.assistant(text, tool_calls: []),
+          message: assistant(text, thinking),
           usage: usage,
           finish_reason: :stop
         }}}
     )
+  end
+
+  defp assistant(text, nil), do: ReqLLM.Context.assistant(text, tool_calls: [])
+
+  defp assistant(text, thinking) do
+    %{
+      ReqLLM.Context.assistant(text, tool_calls: [])
+      | content: [
+          ReqLLM.Message.ContentPart.thinking(thinking),
+          ReqLLM.Message.ContentPart.text(text)
+        ]
+    }
   end
 
   defp ai(pid), do: Aikido.AgentServer.state(pid, &{:ok, &1.agent.state.ai})

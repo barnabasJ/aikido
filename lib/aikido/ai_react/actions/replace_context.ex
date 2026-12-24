@@ -10,7 +10,13 @@ defmodule Aikido.AiReact.Actions.ReplaceContext do
         if state == input.arguments.state,
           do: %{},
           else:
-            Map.take(state, [:context, :estimated_tokens, :last_input_tokens, :last_input_shape])
+            Map.take(state, [
+              :context,
+              :estimated_tokens,
+              :last_input_tokens,
+              :last_input_estimate,
+              :last_input_shape
+            ])
 
       Aikido.Types.ActionResult.new(changes: changes, directives: directives)
     end

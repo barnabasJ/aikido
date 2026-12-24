@@ -141,9 +141,10 @@ defmodule Aikido.ModelRetryTest.Client do
   def stream_text(_model, _messages, options) do
     observer = options[:observer]
     send(observer, {:stream_open, self(), options})
+    # A test may select the terminal stream metadata, such as an in-band provider error.
+    terminal = Keyword.get(options, :stream_metadata, %{finish_reason: :stop})
 
-    {:ok, metadata} =
-      ReqLLM.StreamResponse.MetadataHandle.start_link(fn -> %{finish_reason: :stop} end)
+    {:ok, metadata} = ReqLLM.StreamResponse.MetadataHandle.start_link(fn -> terminal end)
 
     stream =
       Stream.resource(
@@ -281,6 +282,269 @@ defmodule Aikido.ModelRetryTest do
              Aikido.AgentServer.state(restored, &{:ok, &1.agent.state.thread.entries})
 
     assert receipt == state.thread.entries
+  end
+
+  test "a streamed handoff outlasts its progress window while chunks arrive, then the run continues",
+       ctx do
+    install_large_history(ctx)
+    deadline = Manual.system_ms(ctx.clock) + 400
+
+    {:ok, _} =
+      ask(ctx, deadline,
+        options:
+          streamed_handoff_options(%{
+            model_timeout_ms: 300,
+            progress_timeout_ms: 40,
+            model_max_retries: 0
+          })
+      )
+
+    assert_receive {:stream_open, writer, writer_options}, 5_000
+    assert writer_options[:tools] == []
+    await_attempt(ctx.owner, &(&1.mode == :handoff && Map.get(&1, :opened, false)))
+    assert_receive {:wire_wait, ^writer}, 5_000
+    assert_receive {:armed, caller, _, 40}, 5_000
+
+    for {time, part} <- [{30, "Decision: "}, {60, "continue "}, {90, "with the plan."}] do
+      :ok = Manual.advance(ctx.clock, time)
+      send(writer, {:chunk, ReqLLM.StreamChunk.text(part)})
+      assert_receive {:wire_wait, ^writer}, 5_000
+      # Each chunk re-arms the progress bound from its own arrival.
+      expected = time + 40
+      assert_receive {:armed, ^caller, _, ^expected}, 5_000
+    end
+
+    # 90 ms of generation, more than twice the 40 ms progress window.
+    send(writer, :finish)
+
+    assert_receive {:stream_open, successor, _}, 5_000
+    assert_receive {:wire_wait, ^successor}, 5_000
+    send(successor, {:chunk, ReqLLM.StreamChunk.text("done")})
+    assert_receive {:wire_wait, ^successor}, 5_000
+    send(successor, :finish)
+
+    state = await_state(ctx.owner, &(&1.ai.status == :completed))
+    assert state.ai.handoff_count == 1
+    assert state.ai.last_handoff.document == "Decision: continue with the plan."
+    assert state.ai.result == "done"
+    refute_receive {:provider_wait, _, _}
+  end
+
+  test "a stalled streamed handoff fails typed at its progress bound and keeps the context",
+       ctx do
+    install_large_history(ctx)
+    {:ok, before} = Aikido.AgentServer.state(ctx.owner, &{:ok, &1.agent.state.ai})
+    deadline = Manual.system_ms(ctx.clock) + 400
+
+    {:ok, _} =
+      ask(ctx, deadline,
+        options:
+          streamed_handoff_options(%{
+            model_timeout_ms: 300,
+            progress_timeout_ms: 40,
+            model_max_retries: 0
+          })
+      )
+
+    assert_receive {:stream_open, writer, _}, 5_000
+    assert_receive {:wire_wait, ^writer}, 5_000
+    await_attempt(ctx.owner, &(&1.mode == :handoff && Map.get(&1, :opened, false)))
+    assert_receive {:armed, _, _, 40}, 5_000
+    :ok = Manual.advance(ctx.clock, 40)
+    assert_receive {:stream_closed, _}, 5_000
+
+    state = await_state(ctx.owner, &(&1.ai.status == :failed && terminal?(&1.ai)))
+
+    assert {:context_handoff_failed, %ProviderRequestFailed{timeout_phase: :stream_idle}} =
+             state.ai.error
+
+    assert state.ai.handoff_pending == nil
+    # The original history stays in place (followed by the run's own query);
+    # no takeover document replaced it.
+    original = length(before.context.messages)
+    assert Enum.take(state.ai.context.messages, original) == before.context.messages
+
+    refute Enum.any?(state.ai.context.messages, fn message ->
+             Enum.map_join(message.content, &(&1.text || "")) =~
+               "ONLY thing your successor receives"
+           end)
+
+    assert state.ai.streaming_text == ""
+
+    assert [
+             %{
+               kind: :error,
+               payload: %{kind: :context_handoff_failed, timeout_phase: :stream_idle}
+             }
+           ] =
+             state.thread.entries
+  end
+
+  test "a streamed handoff whose chunks keep arriving still ends at the run deadline", ctx do
+    install_large_history(ctx)
+    {:ok, before} = Aikido.AgentServer.state(ctx.owner, &{:ok, &1.agent.state.ai})
+    deadline = Manual.system_ms(ctx.clock) + 100
+
+    {:ok, _} =
+      ask(ctx, deadline,
+        options:
+          streamed_handoff_options(%{
+            model_timeout_ms: 300,
+            progress_timeout_ms: 40,
+            model_max_retries: 0
+          })
+      )
+
+    assert_receive {:stream_open, writer, _}, 5_000
+    await_attempt(ctx.owner, &(&1.mode == :handoff && Map.get(&1, :opened, false)))
+    assert_receive {:wire_wait, ^writer}, 5_000
+
+    for {time, part} <- [{30, "Decision: "}, {60, "continue "}, {90, "with the plan"}] do
+      :ok = Manual.advance(ctx.clock, time)
+      send(writer, {:chunk, ReqLLM.StreamChunk.text(part)})
+      assert_receive {:wire_wait, ^writer}, 5_000
+    end
+
+    # Progress is current (re-armed to 130 ms), so only the absolute deadline ends it.
+    expire_attempt_before_run(ctx, 100)
+    assert_receive {:stream_closed, _}, 5_000
+    state = await_state(ctx.owner, &(&1.ai.status == :failed && terminal?(&1.ai)))
+
+    assert {:context_handoff_failed, %ProviderRequestFailed{timeout_phase: :deadline}} =
+             state.ai.error
+
+    assert state.ai.handoff_pending == nil
+    assert_original_context(state, before)
+
+    assert [%{kind: :error, payload: %{kind: :context_handoff_failed, timeout_phase: :deadline}}] =
+             state.thread.entries
+  end
+
+  test "an in-band provider error ending a streamed handoff fails like a failed request",
+       ctx do
+    install_large_history(ctx)
+    {:ok, before} = Aikido.AgentServer.state(ctx.owner, &{:ok, &1.agent.state.ai})
+    deadline = Manual.system_ms(ctx.clock) + 400
+
+    {:ok, _} =
+      ask(ctx, deadline,
+        llm_opts: [
+          stream_metadata: %{finish_reason: :error, terminal?: true, error: "upstream failed"}
+        ],
+        options:
+          streamed_handoff_options(%{
+            model_timeout_ms: 300,
+            progress_timeout_ms: 200,
+            model_max_retries: 0,
+            handoff_max_regenerations: 1
+          })
+      )
+
+    assert_receive {:stream_open, writer, _}, 5_000
+    assert_receive {:wire_wait, ^writer}, 5_000
+    send(writer, {:chunk, ReqLLM.StreamChunk.text("Decision: ")})
+    assert_receive {:wire_wait, ^writer}, 5_000
+    send(writer, :finish)
+
+    state = await_state(ctx.owner, &(&1.ai.status == :failed && terminal?(&1.ai)))
+    # ReqLLM returns the stream's error reason instead of a response, so it is
+    # not classified as a `:response_error` summary; an untyped reason passes through.
+    assert state.ai.error == {:context_handoff_failed, "upstream failed"}
+    assert state.ai.handoff_pending == nil
+    assert state.ai.handoff_response == nil
+    assert_original_context(state, before)
+    # Provider failures are not summary defects, so the summary is not regenerated.
+    refute_receive {:stream_open, _, _}
+  end
+
+  test "an empty streamed handoff document is regenerated as a stream", ctx do
+    install_large_history(ctx)
+    deadline = Manual.system_ms(ctx.clock) + 400
+
+    {:ok, _} =
+      ask(ctx, deadline,
+        options:
+          streamed_handoff_options(%{
+            model_timeout_ms: 300,
+            progress_timeout_ms: 200,
+            handoff_max_regenerations: 1
+          })
+      )
+
+    assert_receive {:stream_open, empty, _}, 5_000
+    assert_receive {:wire_wait, ^empty}, 5_000
+    send(empty, :finish)
+
+    assert_receive {:stream_open, regenerated, regenerated_options}, 5_000
+    assert regenerated_options[:tools] == []
+    assert_receive {:wire_wait, ^regenerated}, 5_000
+    send(regenerated, {:chunk, ReqLLM.StreamChunk.text("Next action: verify the plan.")})
+    assert_receive {:wire_wait, ^regenerated}, 5_000
+    send(regenerated, :finish)
+
+    assert_receive {:stream_open, successor, _}, 5_000
+    assert_receive {:wire_wait, ^successor}, 5_000
+    send(successor, {:chunk, ReqLLM.StreamChunk.text("done")})
+    assert_receive {:wire_wait, ^successor}, 5_000
+    send(successor, :finish)
+
+    state = await_state(ctx.owner, &(&1.ai.status == :completed))
+    # Each generation, including the regeneration, takes its own handoff number.
+    assert state.ai.handoff_count == 2
+    assert state.ai.handoff_regenerations == 1
+    assert state.ai.last_handoff.document == "Next action: verify the plan."
+  end
+
+  test "a truncated streamed handoff document fails typed and keeps the context", ctx do
+    install_large_history(ctx)
+    {:ok, before} = Aikido.AgentServer.state(ctx.owner, &{:ok, &1.agent.state.ai})
+    deadline = Manual.system_ms(ctx.clock) + 400
+
+    {:ok, _} =
+      ask(ctx, deadline,
+        llm_opts: [stream_metadata: %{finish_reason: :length}],
+        options:
+          streamed_handoff_options(%{
+            model_timeout_ms: 300,
+            progress_timeout_ms: 200,
+            handoff_max_regenerations: 1
+          })
+      )
+
+    assert_receive {:stream_open, writer, _}, 5_000
+    assert_receive {:wire_wait, ^writer}, 5_000
+    send(writer, {:chunk, ReqLLM.StreamChunk.text("Mission: inspect")})
+    assert_receive {:wire_wait, ^writer}, 5_000
+    send(writer, :finish)
+
+    state = await_state(ctx.owner, &(&1.ai.status == :failed))
+    assert state.ai.error == {:context_handoff_failed, :truncated_document}
+    assert state.ai.handoff_response.finish_reason == :length
+    assert_original_context(state, before)
+    refute_receive {:stream_open, _, _}
+  end
+
+  test "cancelling a streamed handoff closes its stream and fails cancelled", ctx do
+    install_large_history(ctx)
+    deadline = Manual.system_ms(ctx.clock) + 400
+
+    {:ok, _} =
+      ask(ctx, deadline,
+        options: streamed_handoff_options(%{model_timeout_ms: 300, progress_timeout_ms: 200})
+      )
+
+    assert_receive {:stream_open, writer, _}, 5_000
+    assert_receive {:wire_wait, ^writer}, 5_000
+    send(writer, {:chunk, ReqLLM.StreamChunk.text("Decision: ")})
+    assert_receive {:wire_wait, ^writer}, 5_000
+
+    assert :ok = Aikido.AI.cancel(ctx.owner, nil, actor: ctx.actor)
+    assert_receive {:stream_closed, _}, 5_000
+    state = await_state(ctx.owner, &(&1.ai.status == :failed && terminal?(&1.ai)))
+    assert state.ai.error == :cancelled
+    assert state.ai.handoff_pending == nil
+    assert hd(state.ai.model_attempts).terminal_outcome == :cancelled
+    refute_receive {:stream_open, _, _}
   end
 
   test "opened zero-chunk stream times out, cleans up and backs off without inventing HTTP status",
@@ -687,6 +951,34 @@ defmodule Aikido.ModelRetryTest do
     end
   end
 
+  defp install_large_history(ctx) do
+    assert %{status: :processed} =
+             Aikido.ModelRetryTest.Agent
+             |> Ash.ActionInput.for_action(
+               :replace_context,
+               %{
+                 agent: ctx.owner,
+                 messages: [ReqLLM.Context.user(String.duplicate("evidence ", 3_000))]
+               },
+               actor: ctx.actor
+             )
+             |> Ash.run_action!()
+  end
+
+  # The original history stays in place (followed by the run's own query);
+  # no takeover document replaced it.
+  defp assert_original_context(state, before) do
+    original = length(before.context.messages)
+    assert Enum.take(state.ai.context.messages, original) == before.context.messages
+  end
+
+  defp streamed_handoff_options(overrides) do
+    Map.merge(
+      %{streaming: true, context_max_tokens: 5_000, handoff_buffer_tokens: 1_000},
+      overrides
+    )
+  end
+
   defp ask(ctx, deadline, overrides) do
     options =
       Map.merge(
@@ -704,7 +996,7 @@ defmodule Aikido.ModelRetryTest do
       actor: ctx.actor,
       client: Keyword.get(overrides, :client, Aikido.ModelRetryTest.Client),
       tools: [],
-      llm_opts: [],
+      llm_opts: Keyword.get(overrides, :llm_opts, []),
       options: options,
       metadata: %{aikido_deadline_at: deadline},
       context: %{aikido_attempt_timing: {Manual, ctx.clock}}

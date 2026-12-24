@@ -17,7 +17,7 @@ defmodule AgentExamples.AI.ScriptedClient do
     tools = Keyword.fetch!(options, :tools) |> Enum.map(& &1.name)
 
     cond do
-      tools == [] && String.starts_with?(query, "This conversation is about to be replaced") ->
+      handoff_request?(query, tools) ->
         handoff_response()
 
       String.starts_with?(query, "orchestrate:") &&
@@ -53,17 +53,22 @@ defmodule AgentExamples.AI.ScriptedClient do
     Enum.drop(messages, if(current, do: elem(current, 1), else: 0))
   end
 
+  @doc "Whether a request is the runtime's tool-free context handoff request."
+  def handoff_request?(query, tools),
+    do: tools == [] && String.starts_with?(query, "This conversation is about to be replaced")
+
+  @doc "The scripted handoff document returned for a context handoff request."
+  def handoff_document,
+    do:
+      "Offline handoff demonstration. Follow the system instructions and continue the conversation with the supplied tools. Next action: process the latest user instruction and report the result."
+
   defp handoff_response do
     {:ok,
      %ReqLLM.Response{
        id: "scripted",
        model: "offline",
        context: ReqLLM.Context.new(),
-       message:
-         ReqLLM.Context.assistant(
-           "Offline handoff demonstration. Follow the system instructions and continue the conversation with the supplied tools. Next action: process the latest user instruction and report the result.",
-           tool_calls: []
-         ),
+       message: ReqLLM.Context.assistant(handoff_document(), tool_calls: []),
        finish_reason: :stop
      }}
   end

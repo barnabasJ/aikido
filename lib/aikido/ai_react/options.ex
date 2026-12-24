@@ -76,7 +76,7 @@ defmodule Aikido.AiReact.Options do
     end
 
     field :streaming, :boolean do
-      description "Whether model generation streams text and thinking updates through signals."
+      description "Whether model generation streams. Turns publish text and thinking updates through signals; context handoff requests stream without publishing them."
       default false
       allow_nil? false
     end
