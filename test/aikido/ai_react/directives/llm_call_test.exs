@@ -239,18 +239,59 @@ defmodule Aikido.AiReact.Directives.LLMCallTest do
     end
   end
 
-  test "handoff calls disable streaming and report a separately correlated document", context do
-    expect(ReqLLM.Generation, :generate_text, fn _, _, opts ->
+  test "streaming runs stream handoff requests and deliver the assembled document", context do
+    reject(ReqLLM.Generation, :generate_text, 3)
+
+    expect(ReqLLM.Generation, :stream_text, fn _, _, opts ->
       assert opts[:tools] == []
-      {:ok, final_answer_response("Next action: continue.")}
+      refute Keyword.has_key?(opts, :tool_choice)
+
+      {:ok, metadata} =
+        ReqLLM.StreamResponse.MetadataHandle.start_link(fn -> %{finish_reason: :stop} end)
+
+      {:ok,
+       %ReqLLM.StreamResponse{
+         stream: [ReqLLM.StreamChunk.text("Next action: "), ReqLLM.StreamChunk.text("continue.")],
+         metadata_handle: metadata,
+         cancel: fn -> :ok end,
+         model: %LLMDB.Model{provider: :openai, id: "gpt-4o-mini"},
+         context: Context.new()
+       }}
     end)
 
-    handoff = directive(mode: :handoff, handoff_id: 7, tools: [], options: %{streaming: true})
+    handoff =
+      directive(
+        mode: :handoff,
+        handoff_id: 7,
+        tools: [],
+        llm_opts: [max_tokens: 64, tool_choice: :auto],
+        options: %{streaming: true, stream_batch_bytes: 1}
+      )
 
+    # The scenario agent routes no stream signal: a delta delivered to it would
+    # be rejected and fail the attempt, so completion proves local consumption.
     signal = run_model(context, handoff)
 
     assert signal.type == "ai.react.context_handoff.completed"
     assert signal.data.request_id == "req_1"
     assert signal.data.handoff_id == 7
+    assert ReqLLM.Response.text(signal.data.turn) == "Next action: continue."
+  end
+
+  test "non-streaming runs keep nonstreaming handoff requests", context do
+    reject(ReqLLM.Generation, :stream_text, 3)
+
+    expect(ReqLLM.Generation, :generate_text, fn _, _, opts ->
+      assert opts[:tools] == []
+      {:ok, final_answer_response("Next action: continue.")}
+    end)
+
+    handoff = directive(mode: :handoff, handoff_id: 7, tools: [], options: %{streaming: false})
+
+    signal = run_model(context, handoff)
+
+    assert signal.type == "ai.react.context_handoff.completed"
+    assert signal.data.handoff_id == 7
+    assert ReqLLM.Response.text(signal.data.turn) == "Next action: continue."
   end
 end

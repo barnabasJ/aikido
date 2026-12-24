@@ -451,7 +451,7 @@ Applications still own cancellation and deadlines inside actions exposed to Lua.
 Seed `metadata: %{aikido_deadline_at: deadline_at}` when starting the run, where
 `deadline_at` is calculated once at the caller's I/O boundary in Unix milliseconds.
 The AI slice retains that exact deadline through ordinary turns, retries and
-nonstreaming context handoffs. The supervising attempt captures monotonic and
+context handoffs. The supervising attempt captures monotonic and
 absolute Unix-millisecond cutoffs before observation or task scheduling. Its
 immutable `AttemptBudget` carries that cutoff through preparation, and the worker
 checks it before invoking work. Aikido forwards the same absolute value as native
@@ -562,7 +562,7 @@ usage for the current run, including its tool/model cycles.
 Context handoff is disabled when `context_max_tokens` is nil (or `handoff` is
 false). Near `context_max_tokens - handoff_buffer_tokens`, at the next clean
 model boundary, the agent asks the model for a handoff document using its full
-current context. That request has no tools and does not stream. The document
+current context. That request has no tools. The document
 must preserve the mission, procedure, decisions, completed work, remaining work
 and exact next action. Override the instructions with `handoff_prompt`.
 
@@ -579,16 +579,34 @@ message appended to model context, including tool results and hook context.
 Handoff checks read that cached count instead of rescanning history. Context
 replacement (including handoff) and restoration refresh it once; provider counts
 from the previous context are cleared. Queued text is counted when folded into
-model context, not while it remains in the queue. The threshold uses the larger
-of the latest provider input count and the cached estimate; cumulative run usage
-is not mistaken for current context size. Choose
+model context, not while it remains in the queue. When the latest response
+reported a provider input count, the slice also records the cached estimate at
+that adoption (`last_input_estimate`). The threshold then uses the provider
+count plus the estimate's growth since, so content the estimate counts but the
+provider never receives (such as thinking an encoder drops) does not trigger an
+early handoff; providers that replay it include it in their own count. Without
+a provider count, or for a snapshot that has a count but no recorded estimate,
+the threshold uses the larger of the two. A changed request shape, a proxy
+request or a context replacement clears both. Cumulative run usage is not
+mistaken for current context size. Choose
 a buffer large enough for the instructions and document and smaller than the
 context ceiling. Estimates are not provider-enforced limits.
+
+When the run streams (`options.streaming`), the handoff request streams too,
+bounded by the same progress timeout, attempt timeout and run deadline as a
+turn, so a long summary is not limited by a silent nonstreaming wait. Its
+deltas are consumed locally and never published as transcript; the assembled
+response is the handoff document. Non-streaming runs keep nonstreaming handoffs.
 
 A failed, empty, truncated or oversized handoff fails the run with
 `{:context_handoff_failed, reason}` and preserves its original context. There is
 no automatic trimming fallback. Cancellation also stops an active handoff.
-A model response with `finish_reason: :error` fails with
+A provider error ends a handoff request as it ends a turn's request, including
+an error a provider reports inside a stream: the run fails with
+`{:context_handoff_failed, reason}`, where `reason` is
+`Aikido.AiReact.Errors.ProviderRequestFailed` for a typed ReqLLM error and the
+provider's reason otherwise. A completed model response with
+`finish_reason: :error` fails with
 `{:context_handoff_failed, :response_error}` without regenerating the summary;
 the bounded `ai.handoff_response` diagnostics remain available for inspection.
 When ReqLLM retains structured provider error details, `handoff_response.error`

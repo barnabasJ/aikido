@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Stream context handoff requests when the run streams, under the existing
+  progress timeout, attempt timeout, run deadline and cancellation, so a long
+  summary is not cut off by a silent nonstreaming wait. Handoff deltas are
+  consumed locally and are not published as transcript. Non-streaming runs are
+  unchanged.
+
+- Project the handoff threshold from the latest provider input count plus the
+  estimated growth since that count was adopted (new `last_input_estimate`), so
+  content the local estimate counts but the provider never receives no longer
+  triggers early handoffs. Without a provider count, or for older snapshots
+  without a recorded estimate, the larger of count and estimate still applies.
+
+- The offline streaming client in `examples/agent_app` streams the scripted
+  handoff document and no longer reports synthetic input usage, so conversation
+  history built over turns reaches the configured handoff threshold.
+
 - Return typed `Aikido.AiReact.Errors.RunBusy` (`class: :invalid`) through the
   Ash error pipeline when `Aikido.AiReact.Actions.Ask` rejects a concurrent run
   in `:setup` or `:running`, preserving active run state, `status` and

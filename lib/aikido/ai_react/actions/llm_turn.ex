@@ -63,9 +63,14 @@ defmodule Aikido.AiReact.Actions.LlmTurn do
         if is_number(old) && is_number(new), do: old + new, else: new
       end)
 
+    measured = Conversation.provider_input_tokens(usage)
+
+    # Adoption precedes appending this response, so the current estimate still
+    # describes the conversation the provider measured.
     Map.merge(state, %{
       usage: accumulated,
-      last_input_tokens: Conversation.provider_input_tokens(ReqLLM.Response.usage(response))
+      last_input_tokens: measured,
+      last_input_estimate: if(measured, do: Map.get(state, :estimated_tokens))
     })
   end
 

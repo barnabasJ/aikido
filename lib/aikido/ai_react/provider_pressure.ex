@@ -1,11 +1,12 @@
 defmodule Aikido.AiReact.ProviderPressure do
   @moduledoc """
-  Retains a provider input-token floor only for the same provider-visible request shape.
+  Retains a provider input-token measurement only for the same provider-visible request shape.
 
   The fingerprint excludes executable tool callbacks and contains only their
   provider-visible descriptions. Unknown tool shapes use their full term as a
-  conservative fallback. A changed shape discards the previous count, leaving
-  the local conversation estimate as the handoff input.
+  conservative fallback. A changed shape discards the previous count and the
+  estimate recorded with it, leaving the local conversation estimate as the
+  handoff input.
   """
 
   alias Aikido.AiReact.Directives.LLMCall
@@ -14,7 +15,12 @@ defmodule Aikido.AiReact.ProviderPressure do
   @spec prepare_request(state :: map(), request :: LLMCall.t()) :: map()
   def prepare_request(state, %LLMCall{} = request) do
     if Aikido.AI.Model.proxy?(request.model),
-      do: Map.merge(state, %{last_input_tokens: nil, last_input_shape: nil}),
+      do:
+        Map.merge(state, %{
+          last_input_tokens: nil,
+          last_input_estimate: nil,
+          last_input_shape: nil
+        }),
       else: retain_matching_shape(state, request)
   end
 
@@ -24,7 +30,11 @@ defmodule Aikido.AiReact.ProviderPressure do
     if Map.get(state, :last_input_shape) == shape do
       state
     else
-      Map.merge(state, %{last_input_tokens: nil, last_input_shape: shape})
+      Map.merge(state, %{
+        last_input_tokens: nil,
+        last_input_estimate: nil,
+        last_input_shape: shape
+      })
     end
   end
 

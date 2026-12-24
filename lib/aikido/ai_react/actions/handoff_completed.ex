@@ -156,6 +156,7 @@ defmodule Aikido.AiReact.Actions.HandoffCompleted do
         id: handoff_id
       },
       last_input_tokens: nil,
+      last_input_estimate: nil,
       opening_messages: original.opening_messages ++ original.queued_messages,
       queued_messages: [],
       todo_idle_reminder:
